@@ -32,11 +32,14 @@ def _base_layout(fig: go.Figure, height: int = 420, y_title: str = "") -> go.Fig
         margin=dict(l=10, r=10, t=30, b=10),
         hovermode="x unified",               # 마우스를 올리면 같은 날짜의 모든 값을 한 번에 표시
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        font=dict(family="Pretendard, 'Malgun Gothic', sans-serif", size=13),
+        font=dict(family="'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
+                  size=12, color="#4E5968"),
+        paper_bgcolor="#FFFFFF", plot_bgcolor="#FFFFFF",
+        hoverlabel=dict(bgcolor="#191F28", font_color="#FFFFFF", bordercolor="#191F28"),
         yaxis_title=y_title,
     )
     fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="#eef0f3", zerolinecolor="#d0d7de")
+    fig.update_yaxes(gridcolor="#F2F4F6", zerolinecolor="#E5E8EB")
     return fig
 
 
@@ -387,7 +390,7 @@ def lab_multi_chart(table: pd.DataFrame) -> go.Figure:
 # ---------------------------------------------------------------------------
 # 시세 탭: 증권 앱 스타일 주가 차트 (캔들 + 거래량 + 보조지표)
 # ---------------------------------------------------------------------------
-UP_COLOR, DOWN_COLOR = "#d1242f", "#0969da"     # 한국 관례: 상승 빨강 · 하락 파랑
+UP_COLOR, DOWN_COLOR = "#F04452", "#3182F6"     # 한국 관례: 상승 빨강 · 하락 파랑 (ui/style.py 와 같은 색)
 
 
 def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", mas=(),

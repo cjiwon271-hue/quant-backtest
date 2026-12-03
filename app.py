@@ -39,7 +39,7 @@ import config
 # ---------------------------------------------------------------------------
 # 페이지 기본 설정 (반드시 다른 st.~ 보다 먼저)
 # ---------------------------------------------------------------------------
-st.set_page_config(page_title=config.APP_TITLE, page_icon=config.APP_ICON, layout="wide")
+st.set_page_config(page_title=config.APP_SHORT_TITLE, page_icon=config.APP_ICON, layout="wide")
 
 from services.error_log import log_error  # noqa: E402  (set_page_config 뒤에 불러오기)
 from services.runner import RunnerError, run_pipeline  # noqa: E402
@@ -50,38 +50,13 @@ from ui.risk_view import render_risk_tab  # noqa: E402
 from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
 from ui.market_view import render_market_tab  # noqa: E402
+from ui.style import apply_style, render_app_bar  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# 화면 꾸미기 (CSS : 웹페이지의 글꼴·간격·색을 정하는 언어)
+# 디자인 적용 + 맨 위 앱 이름 줄 (글꼴 · 색 · 카드 모양은 ui/style.py 에서 정해요)
 # ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <style>
-      .block-container { padding-top: 2rem; padding-bottom: 3rem; }
-      .sidebar-section {
-          margin: 1.1rem 0 0.3rem; font-size: 0.85rem; font-weight: 700; color: #57606a;
-          letter-spacing: 0.02em;
-      }
-      .ticker-chip {
-          font-size: 0.8rem; font-weight: 600; color: #1f6feb; background: #ddf4ff;
-          padding: 0.15rem 0.55rem; border-radius: 999px; vertical-align: middle;
-      }
-      .app-subtitle { color: #57606a; margin-top: -0.6rem; margin-bottom: 1.2rem; }
-      [data-testid="stMetricValue"] { font-size: 1.7rem; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# ---------------------------------------------------------------------------
-# 제목
-# ---------------------------------------------------------------------------
-st.title(f"{config.APP_ICON} {config.APP_TITLE}")
-st.markdown(
-    "<div class='app-subtitle'>미국 · 한국 주식에 투자 전략을 적용해 과거 성과를 검증합니다</div>",
-    unsafe_allow_html=True,
-)
+apply_style()
+render_app_bar()
 
 # ---------------------------------------------------------------------------
 # 사이드바 → 설정
@@ -91,7 +66,7 @@ settings, run_clicked = render_sidebar()
 # ---------------------------------------------------------------------------
 # 탭
 # ---------------------------------------------------------------------------
-TABS = ["📈 시세", "📊 백테스트", "🧪 전략 실험실", "🎯 최적화", "⚠️ 리스크", "🩺 자가 진단"]   # ← 새 탭은 여기에 이름을 추가하고 아래에 with 블록을 하나 더
+TABS = ["시세", "백테스트", "전략 실험실", "최적화", "리스크", "자가 진단"]   # ← 새 탭은 여기에 이름을 추가하고 아래에 with 블록을 하나 더
 market_tab, backtest_tab, lab_tab, optimization_tab, risk_tab, selfcheck_tab = st.tabs(TABS)
 
 with market_tab:

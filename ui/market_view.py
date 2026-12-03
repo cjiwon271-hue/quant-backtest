@@ -41,23 +41,32 @@ INDICATOR_CHOICES = ["볼린저밴드", "RSI", "MACD"]
 
 CSS = """
 <style>
-  .mk-strip { display:flex; flex-wrap:wrap; gap:.5rem; margin:.2rem 0 1rem; }
-  .mk-idx { flex:1 1 120px; border:1px solid #e5e7eb; border-radius:10px; padding:.45rem .7rem; background:#fff; }
-  .mk-idx .n { font-size:.75rem; color:#57606a; }
-  .mk-idx .v { font-size:1.02rem; font-weight:700; }
-  .mk-idx .c { font-size:.78rem; font-weight:600; }
-  .mk-head .name { font-size:1.15rem; font-weight:700; }
-  .mk-head .chip { font-size:.75rem; color:#1f6feb; background:#ddf4ff; padding:.1rem .5rem; border-radius:999px;
-                   margin-left:.35rem; vertical-align:middle; }
-  .mk-head .price { font-size:2.1rem; font-weight:800; line-height:1.15; margin-top:.15rem; }
-  .mk-head .chg { font-size:1rem; font-weight:700; }
-  .mk-head .meta { font-size:.78rem; color:#57606a; margin-top:.25rem; }
-  .mk-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(105px, 1fr)); gap:.35rem .8rem;
-             margin:.7rem 0 .4rem; padding:.6rem .8rem; background:#f6f8fa; border-radius:10px; }
-  .mk-grid .k { font-size:.72rem; color:#57606a; }
-  .mk-grid .v { font-size:.92rem; font-weight:600; }
-  .mk-news a { font-weight:600; text-decoration:none; }
-  .mk-news .s { font-size:.75rem; color:#57606a; }
+  /* 시장 지수 띠: 흰 카드가 가로로 (폰에서는 옆으로 밀어서 봄) */
+  .mk-strip { display:flex; gap:.5rem; margin:.1rem 0 .9rem; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; }
+  .mk-strip::-webkit-scrollbar { display:none; }
+  .mk-idx { flex:1 0 118px; background:#fff; border-radius:14px; padding:.6rem .8rem; }
+  .mk-idx .n { font-size:.75rem; color:#6B7684; font-weight:600; }
+  .mk-idx .v { font-size:1.02rem; font-weight:700; color:#191F28; margin-top:.1rem; }
+  .mk-idx .c { font-size:.78rem; font-weight:700; }
+
+  /* 현재가 카드 */
+  .mk-card { background:#fff; border-radius:18px; padding:1.1rem 1.2rem 1rem; margin:.4rem 0 .6rem; }
+  .mk-head .name { font-size:1.05rem; font-weight:700; color:#191F28; }
+  .mk-head .chip { font-size:.72rem; color:#6B7684; background:#F2F4F6; padding:.12rem .5rem; border-radius:999px;
+                   margin-left:.4rem; vertical-align:middle; font-weight:600; }
+  .mk-head .price { font-size:2.2rem; font-weight:800; line-height:1.15; margin-top:.25rem; letter-spacing:-0.02em; }
+  .mk-head .chg { font-size:1rem; font-weight:700; margin-top:.1rem; }
+  .mk-head .meta { font-size:.76rem; color:#8B95A1; margin-top:.45rem; }
+  .mk-head .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:.3rem; vertical-align:middle; }
+  .mk-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(100px, 1fr)); gap:.75rem 1rem;
+             margin-top:1rem; padding-top:1rem; border-top:1px solid #F2F4F6; }
+  .mk-grid .k { font-size:.74rem; color:#8B95A1; font-weight:500; }
+  .mk-grid .v { font-size:.95rem; font-weight:700; color:#333D4B; margin-top:.1rem; }
+
+  /* 뉴스 */
+  .mk-news { background:#fff; border-radius:14px; padding:.8rem 1rem; margin-bottom:.5rem; }
+  .mk-news a { font-weight:600; color:#191F28; text-decoration:none; line-height:1.45; }
+  .mk-news .s { font-size:.74rem; color:#8B95A1; margin-top:.25rem; }
 </style>
 """
 
@@ -146,24 +155,24 @@ def _symbol_picker() -> dict | None:
 # ---------------------------------------------------------------------------
 # ③ 현재가 머리 부분 + 세부 시세
 # ---------------------------------------------------------------------------
-def _quote_header(symbol: dict, quote, status: dict):
+def _quote_header(symbol: dict, quote, status: dict) -> str:
+    """현재가 부분 HTML (아래 세부 시세와 한 카드로 묶어서 그려요)"""
     color = change_color(quote.change)
     state = status["state"]
-    state_color = "#1a7f37" if state == "장중" else "#57606a"
+    state_color = "#00A86B" if state == "장중" else "#8B95A1"
     market = market_of(symbol["ticker"])
-    st.markdown(
+    return (
         f"""<div class='mk-head'>
               <div class='name'>{symbol['name']}<span class='chip'>{symbol['ticker']}</span></div>
               <div class='price' style='color:{color}'>{format_price(quote.price, quote.currency)}</div>
               <div class='chg' style='color:{color}'>{format_change(quote.change, quote.change_pct, quote.currency)}</div>
-              <div class='meta'><b style='color:{state_color}'>● {status['tz_name']} {state}</b>
+              <div class='meta'><span class='dot' style='background:{state_color}'></span><b style='color:{state_color}'>{status['tz_name']} {state}</b>
                  · 현지 {status['local_time']} · {DELAY_NOTE[market]} · 갱신 {pd.Timestamp.now(tz='Asia/Seoul').strftime('%H:%M:%S')} (한국 시각)</div>
-            </div>""",
-        unsafe_allow_html=True,
+            </div>"""
     )
 
 
-def _detail_grid(quote, profile: dict | None):
+def _detail_grid(quote, profile: dict | None) -> str:
     cur, prev = quote.currency, quote.prev_close
 
     def colored(value):                         # 시가 · 고가 · 저가는 전일 종가보다 높으면 빨강, 낮으면 파랑
@@ -187,7 +196,7 @@ def _detail_grid(quote, profile: dict | None):
             ("배당수익률", "-" if p.get("dividend_yield") is None else f"{p['dividend_yield']:.2%}"),
         ]
     cells = "".join(f"<div><div class='k'>{k}</div><div class='v'>{v}</div></div>" for k, v in items)
-    st.markdown(f"<div class='mk-grid'>{cells}</div>", unsafe_allow_html=True)
+    return f"<div class='mk-grid'>{cells}</div>"
 
 
 # ---------------------------------------------------------------------------
@@ -205,8 +214,8 @@ def _live_section(symbol: dict, profile: dict | None):
         quote = quote_result.data
         if profile and profile.get("name") and market == "US":
             symbol = {**symbol, "name": profile["name"]}       # 미국 종목은 티커 대신 회사 이름 표시
-        _quote_header(symbol, quote, status)
-        _detail_grid(quote, profile)
+        card = _quote_header(symbol, quote, status) + _detail_grid(quote, profile)
+        st.markdown(f"<div class='mk-card'>{card}</div>", unsafe_allow_html=True)
         _chart(symbol, quote)
     except Exception:
         log_error(traceback.format_exc())

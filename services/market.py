@@ -135,5 +135,5 @@ def format_volume(value) -> str:
 def change_color(change) -> str:
     """한국 증권 앱 관례: 오르면 빨강, 내리면 파랑, 그대로면 회색"""
     if change is None or pd.isna(change) or change == 0:
-        return "#57606a"
-    return "#d1242f" if change > 0 else "#0969da"
+        return "#6B7684"
+    return "#F04452" if change > 0 else "#3182F6"

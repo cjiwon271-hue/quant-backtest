@@ -39,7 +39,7 @@ GLOBAL_CSS = f"""
 
   /* Streamlit 기본 장식 숨기기 (맨 위 색 띠, 아래 꼬리말) */
   [data-testid="stDecoration"], footer {{ display: none !important; }}
-  [data-testid="stHeader"] {{ background: transparent; }}
+  [data-testid="stHeader"] {{ background: rgba(242,244,246,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }}
 
   /* 본문 폭 · 여백 (폰에서는 좁게) */
   .block-container, [data-testid="stMainBlockContainer"] {{
@@ -47,7 +47,7 @@ GLOBAL_CSS = f"""
   }}
   @media (max-width: 640px) {{
       .block-container, [data-testid="stMainBlockContainer"] {{
-          padding-left: .85rem !important; padding-right: .85rem !important; padding-top: 3rem !important;
+          padding-left: .85rem !important; padding-right: .85rem !important; padding-top: 2.6rem !important;
       }}
   }}
 

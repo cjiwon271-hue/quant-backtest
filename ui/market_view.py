@@ -161,9 +161,10 @@ def _quote_header(symbol: dict, quote, status: dict) -> str:
     state = status["state"]
     state_color = "#00A86B" if state == "장중" else "#8B95A1"
     market = market_of(symbol["ticker"])
+    chip = "" if symbol["name"] == symbol["ticker"] else f"<span class='chip'>{symbol['ticker']}</span>"
     return (
         f"""<div class='mk-head'>
-              <div class='name'>{symbol['name']}<span class='chip'>{symbol['ticker']}</span></div>
+              <div class='name'>{symbol['name']}{chip}</div>
               <div class='price' style='color:{color}'>{format_price(quote.price, quote.currency)}</div>
               <div class='chg' style='color:{color}'>{format_change(quote.change, quote.change_pct, quote.currency)}</div>
               <div class='meta'><span class='dot' style='background:{state_color}'></span><b style='color:{state_color}'>{status['tz_name']} {state}</b>
@@ -216,6 +217,8 @@ def _live_section(symbol: dict, profile: dict | None):
             symbol = {**symbol, "name": profile["name"]}       # 미국 종목은 티커 대신 회사 이름 표시
         card = _quote_header(symbol, quote, status) + _detail_grid(quote, profile)
         st.markdown(f"<div class='mk-card'>{card}</div>", unsafe_allow_html=True)
+        # 기간 버튼은 차트 바로 위 (이 부분 안에 있어서 눌러도 현재가 · 차트만 빠르게 다시 그려짐)
+        st.segmented_control("기간", list(CHART_PERIODS), key="mk_period", label_visibility="collapsed")
         _chart(symbol, quote)
     except Exception:
         log_error(traceback.format_exc())
@@ -252,28 +255,30 @@ def _chart(symbol: dict, quote):
 # ---------------------------------------------------------------------------
 # ④ 차트 설정 (기간 · 모양 · 지표 · 자동 새로고침)
 # ---------------------------------------------------------------------------
-def _chart_controls(market: str) -> int | None:
-    """설정 위젯을 그리고, 자동 새로고침 간격(초)을 돌려줌 (꺼져 있거나 장이 닫혔으면 None)"""
-    st.segmented_control("기간", list(CHART_PERIODS), key="mk_period", label_visibility="collapsed")
-    c1, c2, c3 = st.columns([1, 2, 2])
-    c1.segmented_control("모양", ["캔들", "라인"], key="mk_type")
-    c2.pills("이동평균선", MA_CHOICES, key="mk_mas", selection_mode="multi", format_func=lambda n: f"{n}선")
-    c3.pills("보조지표", INDICATOR_CHOICES, key="mk_ind", selection_mode="multi")
-
-    c4, c5, c6 = st.columns([1.3, 1, 1])
-    auto = c4.toggle("자동 새로고침", key="mk_auto", help="장이 열려 있을 때만 정해진 간격으로 현재가와 차트를 다시 불러와요.")
-    c5.selectbox("간격", list(REFRESH_CHOICES), key="mk_refresh", label_visibility="collapsed", disabled=not auto)
-    if c6.button("🔄 지금 새로고침", key="mk_reload", width="stretch"):
-        _download_quote.clear()
-        _download_candles.clear()
-        _download_snapshot.clear()
-
-    if not auto:
+def _refresh_interval(market: str) -> int | None:
+    """자동 새로고침 간격(초). 꺼져 있거나 장이 닫혀 있으면 None (지난번에 고른 설정값을 읽음)"""
+    if not st.session_state.get("mk_auto") or market_status(market)["state"] != "장중":
         return None
-    if market_status(market)["state"] != "장중":
-        st.caption("⏸️ 지금은 장이 열려 있지 않아서 자동 새로고침을 쉬고 있어요.")
-        return None
-    return REFRESH_CHOICES[st.session_state["mk_refresh"]]
+    return REFRESH_CHOICES.get(st.session_state.get("mk_refresh"), 30)
+
+
+def _chart_settings(market: str):
+    """차트 아래 '차트 설정' 상자: 모양 · 이동평균선 · 보조지표 · 자동 새로고침 (평소엔 접혀 있어 화면이 깔끔)"""
+    with st.expander("⚙️ 차트 설정 · 보조지표 · 자동 새로고침"):
+        st.segmented_control("모양", ["캔들", "라인"], key="mk_type")
+        st.pills("이동평균선", MA_CHOICES, key="mk_mas", selection_mode="multi", format_func=lambda n: f"{n}선")
+        st.pills("보조지표", INDICATOR_CHOICES, key="mk_ind", selection_mode="multi")
+        c1, c2 = st.columns([1.4, 1])
+        auto = c1.toggle("자동 새로고침", key="mk_auto",
+                         help="장이 열려 있을 때만 정해진 간격으로 현재가와 차트를 다시 불러와요.")
+        c2.selectbox("간격", list(REFRESH_CHOICES), key="mk_refresh", label_visibility="collapsed", disabled=not auto)
+        if auto and market_status(market)["state"] != "장중":
+            st.caption("⏸️ 지금은 장이 열려 있지 않아서 자동 새로고침을 쉬고 있어요.")
+        if st.button("🔄 지금 새로고침", key="mk_reload", width="stretch"):
+            _download_quote.clear()
+            _download_candles.clear()
+            _download_snapshot.clear()
+            st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -385,13 +390,14 @@ def render_market_tab():
     ticker = symbol["ticker"]
     market = market_of(ticker)
 
-    run_every = _chart_controls(market)
+    run_every = _refresh_interval(market)
     profile_result = get_profile(ticker)
     profile = profile_result.data if profile_result.ok else None
     st.session_state["mk_profile_error"] = None if profile_result.ok else profile_result.error
 
     # 자동 새로고침: 이 부분만 run_every 초마다 다시 실행 (None 이면 한 번만)
     st.fragment(run_every=run_every)(_live_section)(symbol, profile)
+    _chart_settings(market)
 
     watch_tab, news_tab, info_tab = st.tabs(["⭐ 관심종목", "📰 뉴스", "🏢 기업 정보"])
     with watch_tab:

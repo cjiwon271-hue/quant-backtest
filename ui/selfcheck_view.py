@@ -20,7 +20,8 @@ def render_selfcheck_tab():
 
     # --- 1) 환경 점검 ---
     env = check_environment()
-    if env["상태"].str.startswith("✅").all():
+    # '✅ 정상' 이거나 '⚪ 선택 항목'(없어도 되는 예비 라이브러리)이면 문제없음
+    if (~env["상태"].str.startswith("❌")).all():
         st.success("### ✅ 환경 준비 완료\n필요한 라이브러리가 모두 정상적으로 설치되어 있어요.")
     else:
         st.error("### ❌ 일부 라이브러리에 문제가 있어요\n설치하기.bat 을 다시 실행해 주세요.")

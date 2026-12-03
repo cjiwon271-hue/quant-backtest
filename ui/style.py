@@ -43,11 +43,11 @@ GLOBAL_CSS = f"""
 
   /* 본문 폭 · 여백 (폰에서는 좁게) */
   .block-container, [data-testid="stMainBlockContainer"] {{
-      max-width: 1120px; padding-top: 1.2rem !important; padding-bottom: 4rem !important;
+      max-width: 1120px; padding-top: 3.2rem !important; padding-bottom: 4rem !important;
   }}
   @media (max-width: 640px) {{
       .block-container, [data-testid="stMainBlockContainer"] {{
-          padding-left: .85rem !important; padding-right: .85rem !important; padding-top: .6rem !important;
+          padding-left: .85rem !important; padding-right: .85rem !important; padding-top: 3rem !important;
       }}
   }}
 
@@ -58,20 +58,28 @@ GLOBAL_CSS = f"""
   .app-bar .t {{ font-size:1.25rem; font-weight:800; color:{COLORS['text']}; line-height:1.2; }}
   .app-bar .s {{ font-size:.8rem; color:{COLORS['sub']}; }}
 
-  /* 탭: 알약 모양 버튼 (폰에서는 옆으로 밀어서 넘김) */
-  .stTabs [data-baseweb="tab-list"] {{
+  /* 탭: 알약 모양 버튼 (폰에서는 옆으로 밀어서 넘김)
+     Streamlit 1.6x 는 탭을 role="tablist" / data-testid="stTab" 으로 그려요 (옛 버전 이름도 같이 적어 둠) */
+  .stTabs [role="tablist"], .stTabs [data-baseweb="tab-list"] {{
       gap:4px; background:{COLORS['card']}; padding:5px; border-radius:14px; overflow-x:auto;
-      scrollbar-width:none; box-shadow:0 1px 2px rgba(0,0,0,.04);
+      scrollbar-width:none; border:none !important; box-shadow:0 1px 2px rgba(0,0,0,.04);
   }}
-  .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {{ display:none; }}
-  .stTabs [data-baseweb="tab"] {{
+  .stTabs [role="tablist"]::-webkit-scrollbar {{ display:none; }}
+  .stTabs [role="tablist"]::after, .stTabs [role="tablist"]::before {{ display:none !important; }}
+  .stTabs [data-testid="stTab"], .stTabs [data-baseweb="tab"] {{
       height:38px; padding:0 14px; border-radius:10px; white-space:nowrap; background:transparent;
+      display:flex; align-items:center; border:none !important;
   }}
-  .stTabs [data-baseweb="tab"] p {{ font-size:.92rem; font-weight:600; color:{COLORS['sub']}; }}
-  .stTabs [aria-selected="true"] {{ background:{COLORS['text']} !important; }}
+  .stTabs [data-testid="stTab"] p, .stTabs [data-baseweb="tab"] p {{
+      font-size:.92rem; font-weight:600; color:{COLORS['sub']} !important; margin:0;
+  }}
+  .stTabs [data-testid="stTab"][aria-selected="true"], .stTabs [data-baseweb="tab"][aria-selected="true"] {{
+      background:{COLORS['text']} !important;
+  }}
   .stTabs [aria-selected="true"] p {{ color:#fff !important; }}
-  .stTabs [data-baseweb="tab-highlight"], .stTabs [data-baseweb="tab-border"] {{ display:none; }}
-  .stTabs [data-baseweb="tab-panel"] {{ padding-top:.9rem; }}
+  .stTabs .react-aria-SelectionIndicator, .stTabs [data-baseweb="tab-highlight"],
+  .stTabs [data-baseweb="tab-border"] {{ display:none !important; }}
+  .stTabs [role="tabpanel"] {{ padding-top:.9rem; }}
 
   /* 카드: 테두리 있는 상자 · 지표 카드 · 펼치기 상자 · 차트 · 표 */
   [data-testid="stVerticalBlockBorderWrapper"] {{ border-radius:16px; }}

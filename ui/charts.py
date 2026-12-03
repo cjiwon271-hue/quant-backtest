@@ -1,0 +1,384 @@
+"""
+ui/charts.py : plotly 차트 그리기
+==========================================================================
+  1. equity_chart   : 누적수익률 비교 (전략 vs Buy & Hold vs 벤치마크)
+  2. price_chart    : 주가 + 매수/매도 시점 (+ 이동평균선, RSI)
+  3. drawdown_chart : 낙폭(최고점 대비 하락률)
+
+plotly 란?
+  - 마우스를 올리면 값이 보이고, 드래그로 확대·더블클릭으로 원상복구되는 '움직이는' 차트 도구
+  - go.Figure() 로 빈 도화지를 만들고, add_trace() 로 선이나 점을 하나씩 얹는 방식
+"""
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from backtest import drawdown_series
+
+# 색깔 정리 (전략은 진한 파랑, Buy & Hold 는 회색, 벤치마크는 서로 다른 색)
+STRATEGY_COLOR = "#1f6feb"
+BUY_HOLD_COLOR = "#8b949e"
+BENCH_COLORS = ["#f59e0b", "#10b981", "#ef4444", "#8b5cf6", "#ec4899"]
+BUY_COLOR, SELL_COLOR = "#16a34a", "#dc2626"
+
+
+def _base_layout(fig: go.Figure, height: int = 420, y_title: str = "") -> go.Figure:
+    """모든 차트에 공통으로 적용하는 깔끔한 모양"""
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=10, r=10, t=30, b=10),
+        hovermode="x unified",               # 마우스를 올리면 같은 날짜의 모든 값을 한 번에 표시
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        font=dict(family="Pretendard, 'Malgun Gothic', sans-serif", size=13),
+        yaxis_title=y_title,
+    )
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridcolor="#eef0f3", zerolinecolor="#d0d7de")
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# 1) 누적수익률 비교
+# ---------------------------------------------------------------------------
+def equity_chart(curves: pd.DataFrame, strategy_name: str, buy_hold_name: str) -> go.Figure:
+    """
+    curves : 출발선 1.0 으로 맞춘 곡선 표 (열 = 이름)
+    화면에는 (곡선 − 1) × 100 = 누적수익률(%) 로 표시
+    """
+    fig = go.Figure()
+    bench_i = 0
+    for name in curves.columns:
+        pct = (curves[name] - 1) * 100
+        if name == strategy_name:
+            style = dict(color=STRATEGY_COLOR, width=3)
+        elif name == buy_hold_name:
+            style = dict(color=BUY_HOLD_COLOR, width=2, dash="dash")
+        else:
+            style = dict(color=BENCH_COLORS[bench_i % len(BENCH_COLORS)], width=1.6)
+            bench_i += 1
+        fig.add_trace(go.Scatter(
+            x=pct.index, y=pct, name=name, mode="lines", line=style,
+            hovertemplate="%{y:+.2f}%",
+        ))
+    fig.add_hline(y=0, line_width=1, line_color="#d0d7de")
+    return _base_layout(fig, 440, "누적수익률 (%)")
+
+
+# ---------------------------------------------------------------------------
+# 2) 주가 + 매수/매도
+# ---------------------------------------------------------------------------
+def price_chart(prices: pd.Series, trades: pd.DataFrame, indicators: dict,
+                currency_symbol: str, rsi_levels: tuple | None = None) -> go.Figure:
+    """
+    prices      : 주가
+    trades      : 매수/매도 시점 표 (date, price, type)
+    indicators  : {"20일 이동평균": Series, "RSI": Series, ...}
+    rsi_levels  : (과매도, 과매수) — RSI 전략일 때 아래쪽에 RSI 그래프를 함께 그림
+    """
+    has_rsi = "RSI" in indicators
+    if has_rsi:
+        # 위(주가) 70%, 아래(RSI) 30% 로 나눈 2층 차트
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.7, 0.3], vertical_spacing=0.04)
+    else:
+        fig = make_subplots(rows=1, cols=1)
+
+    # 주가 선
+    fig.add_trace(go.Scatter(
+        x=prices.index, y=prices, name="주가", mode="lines",
+        line=dict(color="#24292f", width=1.5),
+        hovertemplate=f"{currency_symbol}%{{y:,.2f}}",
+    ), row=1, col=1)
+
+    # 이동평균선
+    ma_colors = ["#f59e0b", "#8b5cf6"]
+    ma_names = [k for k in indicators if k != "RSI"]
+    for i, name in enumerate(ma_names):
+        fig.add_trace(go.Scatter(
+            x=indicators[name].index, y=indicators[name], name=name, mode="lines",
+            line=dict(color=ma_colors[i % 2], width=1.3), hovertemplate=f"{currency_symbol}%{{y:,.2f}}",
+        ), row=1, col=1)
+
+    # 매수(▲ 초록) / 매도(▼ 빨강) 표시
+    for kind, symbol, color in [("매수", "triangle-up", BUY_COLOR), ("매도", "triangle-down", SELL_COLOR)]:
+        points = trades[trades["type"] == kind]
+        if points.empty:
+            continue
+        fig.add_trace(go.Scatter(
+            x=points["date"], y=points["price"], name=kind, mode="markers",
+            marker=dict(symbol=symbol, size=12, color=color, line=dict(color="white", width=1)),
+            hovertemplate=f"{kind} {currency_symbol}%{{y:,.2f}}<extra></extra>",
+        ), row=1, col=1)
+
+    # RSI (아래층)
+    if has_rsi:
+        rsi = indicators["RSI"]
+        fig.add_trace(go.Scatter(x=rsi.index, y=rsi, name="RSI", mode="lines",
+                                 line=dict(color="#8b5cf6", width=1.3), hovertemplate="%{y:.1f}"), row=2, col=1)
+        low, high = rsi_levels or (30, 70)
+        fig.add_hline(y=low, line_dash="dot", line_color=BUY_COLOR, row=2, col=1)
+        fig.add_hline(y=high, line_dash="dot", line_color=SELL_COLOR, row=2, col=1)
+        fig.update_yaxes(range=[0, 100], title_text="RSI", row=2, col=1)
+
+    fig = _base_layout(fig, 520 if has_rsi else 440)
+    fig.update_yaxes(title_text=f"주가 ({currency_symbol})", row=1, col=1)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# 3) 낙폭
+# ---------------------------------------------------------------------------
+def drawdown_chart(results: list) -> go.Figure:
+    """
+    results : BacktestResult 목록 (첫 번째 = 전략, 두 번째 = Buy & Hold)
+    0% = 최고점, -20% = 최고점보다 20% 낮은 상태
+    """
+    fig = go.Figure()
+    styles = [
+        dict(color=STRATEGY_COLOR, fill="tozeroy", fillcolor="rgba(31,111,235,0.18)"),
+        dict(color=BUY_HOLD_COLOR, fill=None, fillcolor=None),
+    ]
+    for result, style in zip(results, styles):
+        dd = drawdown_series(result.returns) * 100
+        fig.add_trace(go.Scatter(
+            x=dd.index, y=dd, name=result.name, mode="lines",
+            line=dict(color=style["color"], width=1.6), fill=style["fill"], fillcolor=style["fillcolor"],
+            hovertemplate="%{y:.2f}%",
+        ))
+    return _base_layout(fig, 300, "낙폭 (%)")
+
+
+# ---------------------------------------------------------------------------
+# 4) 과최적화 검증용 차트
+# ---------------------------------------------------------------------------
+def heatmap_chart(grid: pd.DataFrame, x_label: str, y_label: str, title: str,
+                  best: tuple, current: tuple, value_format: str = ".2f",
+                  zrange: tuple | None = None, best_label: str = "학습 최고 조합") -> go.Figure:
+    """
+    파라미터 민감도 히트맵 : 조합마다 성과를 색으로 칠한 지도
+      grid    : 행 = y 값, 열 = x 값, 칸 = 성과
+      best    : (x, y) 학습 구간 최고 조합 → ★ 표시
+      current : (x, y) 사이드바 현재 설정 → ○ 표시
+      zrange  : 색 범위 (학습·검증 두 지도의 색 기준을 똑같이 맞추기 위해 사용)
+    빨강 = 나쁨, 노랑 = 보통, 초록 = 좋음.
+    빈칸 = 불가능한 조합 (예: 단기 ≥ 장기) 이거나, 매매가 한 번도 없어 지표를 계산할 수 없는 조합
+    """
+    x = [str(v) for v in grid.columns]
+    y = [str(v) for v in grid.index]
+    z = grid.values.astype(float)
+    text = [[("" if np.isnan(v) else format(v, value_format)) for v in row] for row in z]
+    fig = go.Figure(go.Heatmap(
+        x=x, y=y, z=z, text=text, texttemplate="%{text}", textfont=dict(size=11),
+        colorscale="RdYlGn", zmid=0,
+        zmin=zrange[0] if zrange else None, zmax=zrange[1] if zrange else None,
+        hovertemplate=f"{x_label}: %{{x}}<br>{y_label}: %{{y}}<br>값: %{{z:{value_format}}}<extra></extra>",
+        colorbar=dict(thickness=12),
+    ))
+    # ★ 학습 최고 조합, ○ 현재 설정
+    fig.add_trace(go.Scatter(x=[str(best[0])], y=[str(best[1])], mode="markers", name=best_label,
+                             marker=dict(symbol="star", size=22, color="rgba(0,0,0,0)",
+                                         line=dict(color="#111827", width=2)), hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=[str(current[0])], y=[str(current[1])], mode="markers", name="현재 설정",
+                             marker=dict(symbol="circle-open", size=26, color="#1f6feb",
+                                         line=dict(width=3)), hoverinfo="skip"))
+    fig = _base_layout(fig, 420)
+    fig.update_layout(title=dict(text=title, x=0, font=dict(size=15)), hovermode="closest",
+                      margin=dict(l=10, r=10, t=60, b=10),
+                      legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1))
+    fig.update_xaxes(title_text=x_label, type="category", showgrid=False)
+    fig.update_yaxes(title_text=y_label, type="category", showgrid=False)
+    return fig
+
+
+def sensitivity_bar_chart(train: pd.Series, test: pd.Series, x_label: str, metric_name: str,
+                          best_x, current_x) -> go.Figure:
+    """
+    파라미터가 하나뿐인 전략(모멘텀)용 민감도 막대그래프
+    학습(회색)과 검증(파랑)을 나란히 그려, 같은 값에서 둘이 비슷하게 높은지 비교
+    """
+    x = [str(v) for v in train.index]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=x, y=train.values, name="학습 구간", marker_color="#9ca3af",
+                         hovertemplate="%{y:.2f}"))
+    fig.add_trace(go.Bar(x=x, y=test.values, name="검증 구간", marker_color=STRATEGY_COLOR,
+                         hovertemplate="%{y:.2f}"))
+    fig.add_annotation(x=str(best_x), y=float(train[best_x]), text="★ 학습 최고", showarrow=True,
+                       arrowhead=2, yshift=10, font=dict(size=12))
+    if str(current_x) != str(best_x):
+        fig.add_annotation(x=str(current_x), y=float(max(train[current_x], test[current_x], 0)),
+                           text="○ 현재 설정", showarrow=True, arrowhead=2, yshift=10, ay=-50,
+                           font=dict(size=12, color=STRATEGY_COLOR))
+    fig.add_hline(y=0, line_width=1, line_color="#d0d7de")
+    fig = _base_layout(fig, 400, metric_name)
+    fig.update_layout(barmode="group", hovermode="x unified")
+    fig.update_xaxes(title_text=x_label, type="category")
+    return fig
+
+
+def split_equity_chart(curves: pd.DataFrame, split_date) -> go.Figure:
+    """
+    전체 기간 누적수익률 + 학습/검증 경계선
+    오른쪽 파란 배경 = 검증 구간 (학습 때 한 번도 보지 않은 기간)
+    """
+    fig = go.Figure()
+    palette = [STRATEGY_COLOR, "#f59e0b", BUY_HOLD_COLOR]
+    for i, name in enumerate(curves.columns):
+        pct = (curves[name] - 1) * 100
+        style = dict(color=palette[i % len(palette)], width=2.6 if i == 0 else 1.8)
+        if name == "Buy & Hold":
+            style.update(dash="dash", width=1.8)
+        fig.add_trace(go.Scatter(x=pct.index, y=pct, name=name, mode="lines", line=style,
+                                 hovertemplate="%{y:+.2f}%"))
+    fig.add_vrect(x0=split_date, x1=curves.index[-1], fillcolor="rgba(31,111,235,0.07)", line_width=0,
+                  annotation_text="검증 구간", annotation_position="top left")
+    fig.add_vline(x=split_date, line_width=1.5, line_dash="dot", line_color="#57606a")
+    fig.add_annotation(x=split_date, y=1, yref="paper", text="◀ 학습 구간", showarrow=False,
+                       xanchor="right", yanchor="top", xshift=-8, font=dict(color="#57606a"))
+    fig.add_hline(y=0, line_width=1, line_color="#d0d7de")
+    return _base_layout(fig, 420, "누적수익률 (%)")
+
+
+def param_path_chart(path: pd.DataFrame, x_label: str, y_label: str | None) -> go.Figure:
+    """
+    워크포워드 회차마다 고른 파라미터의 변화 (계단 모양 선)
+    선이 자주 크게 오르내리면 → 최적값이 불안정 (그때그때 우연히 맞은 숫자일 가능성)
+    """
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=path.index, y=path["x"].astype(float), name=x_label, mode="lines+markers",
+                             line=dict(shape="hv", color=STRATEGY_COLOR, width=2)))
+    if y_label is not None and "y" in path:
+        fig.add_trace(go.Scatter(x=path.index, y=path["y"].astype(float), name=y_label, mode="lines+markers",
+                                 line=dict(shape="hv", color="#f59e0b", width=2)))
+    return _base_layout(fig, 300, "고른 값")
+
+
+def compare_bar_chart(series: dict, x_label: str, metric_name: str, best: dict) -> go.Figure:
+    """
+    파라미터가 하나뿐인 전략(모멘텀)의 시장 비교 막대그래프
+    series : {시장 이름: 파라미터 값별 성과 Series},  best : {시장 이름: 최적 x 값}
+    """
+    colors = [STRATEGY_COLOR, "#f59e0b"]
+    fig = go.Figure()
+    for i, (name, values) in enumerate(series.items()):
+        fig.add_trace(go.Bar(x=[str(v) for v in values.index], y=values.values, name=name,
+                             marker_color=colors[i % 2], hovertemplate="%{y:.2f}"))
+        bx = best[name]
+        fig.add_annotation(x=str(bx), y=float(values[bx]), text=f"★ {name}", showarrow=True, arrowhead=2,
+                           ay=-30 - 25 * i, font=dict(size=12, color=colors[i % 2]))
+    fig.add_hline(y=0, line_width=1, line_color="#d0d7de")
+    fig = _base_layout(fig, 400, metric_name)
+    fig.update_layout(barmode="group", hovermode="x unified")
+    fig.update_xaxes(title_text=x_label, type="category")
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# 5) 리스크 탭용 차트
+# ---------------------------------------------------------------------------
+RISK_COLORS = [STRATEGY_COLOR, "#10b981", BUY_HOLD_COLOR]
+
+
+def rolling_chart(rolling: dict, column: str, y_title: str, percent: bool = False,
+                  hline: float | None = None, hline_text: str = "") -> go.Figure:
+    """
+    롤링 지표 선 그래프 (전략 / 변동성 타겟팅 / Buy & Hold)
+    rolling : {이름: 롤링 지표 표},  column : "변동성" 또는 "샤프지수"
+    """
+    fig = go.Figure()
+    for i, (name, table) in enumerate(rolling.items()):
+        series = table[column].dropna()
+        y = series * 100 if percent else series
+        dash = "dash" if "Buy & Hold" in name else None
+        fig.add_trace(go.Scatter(x=series.index, y=y, name=name, mode="lines",
+                                 line=dict(color=RISK_COLORS[i % 3], width=2 if i == 0 else 1.6, dash=dash),
+                                 hovertemplate="%{y:.1f}%" if percent else "%{y:.2f}"))
+    if hline is not None:
+        fig.add_hline(y=hline * 100 if percent else hline, line_dash="dot", line_color="#dc2626",
+                      annotation_text=hline_text, annotation_position="top left")
+    fig.add_hline(y=0, line_width=1, line_color="#d0d7de")
+    return _base_layout(fig, 340, y_title)
+
+
+def mc_histogram_chart(final, scenarios: dict) -> go.Figure:
+    """
+    몬테카를로 1년 뒤 수익률 분포 (막대 = 시뮬레이션 개수)
+    빨강 점선 = 최악(하위 5%), 회색 = 중간, 초록 = 최선(상위 5%)
+    """
+    fig = go.Figure(go.Histogram(x=np.asarray(final) * 100, nbinsx=50, marker_color="rgba(31,111,235,0.55)",
+                                 hovertemplate="수익률 %{x:.1f}%<br>시뮬레이션 %{y}개<extra></extra>", name="분포"))
+    marks = [("최악 (하위 5%)", "#dc2626"), ("중간 (50%)", "#57606a"), ("최선 (상위 5%)", "#16a34a")]
+    for i, (key, color) in enumerate(marks):
+        fig.add_vline(x=scenarios[key] * 100, line_dash="dash", line_color=color, line_width=2)
+        fig.add_annotation(x=scenarios[key] * 100, y=1, yref="paper", yanchor="bottom",
+                           text=f"{key.split(' ')[0]} {scenarios[key] * 100:+.1f}%",
+                           showarrow=False, font=dict(color=color, size=12), yshift=4 + 14 * (i % 2))
+    fig.add_vline(x=0, line_width=1, line_color="#24292f")
+    fig = _base_layout(fig, 360, "시뮬레이션 수")
+    fig.update_layout(hovermode="closest", showlegend=False, margin=dict(l=10, r=10, t=50, b=10))
+    fig.update_xaxes(title_text="1년 뒤 누적수익률 (%)")
+    return fig
+
+
+def mc_fan_chart(bands: pd.DataFrame, samples: pd.DataFrame) -> go.Figure:
+    """
+    몬테카를로 경로 부채꼴 차트
+      연한 띠 = 5~95% 범위, 진한 띠 = 25~75% 범위, 굵은 선 = 중간(50%) 경로, 가는 회색 선 = 예시 경로들
+    """
+    fig = go.Figure()
+    for col in samples.columns:                            # 예시 경로 (흐리게)
+        fig.add_trace(go.Scatter(x=samples.index, y=samples[col] * 100, mode="lines", showlegend=False,
+                                 line=dict(color="rgba(140,149,159,0.25)", width=1), hoverinfo="skip"))
+    x = bands.index
+    for low, high, alpha, label in [("p5", "p95", 0.15, "5~95% 범위"), ("p25", "p75", 0.30, "25~75% 범위")]:
+        fig.add_trace(go.Scatter(x=x, y=bands[high] * 100, mode="lines", line=dict(width=0), showlegend=False,
+                                 hoverinfo="skip"))
+        fig.add_trace(go.Scatter(x=x, y=bands[low] * 100, mode="lines", line=dict(width=0), fill="tonexty",
+                                 fillcolor=f"rgba(31,111,235,{alpha})", name=label, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=x, y=bands["p50"] * 100, mode="lines", name="중간 경로 (50%)",
+                             line=dict(color=STRATEGY_COLOR, width=2.5), hovertemplate="%{y:+.1f}%"))
+    fig.add_hline(y=0, line_width=1, line_color="#24292f")
+    fig = _base_layout(fig, 380, "누적수익률 (%)")
+    fig.update_xaxes(title_text="앞으로의 거래일 (252일 ≈ 1년)")
+    return fig
+
+
+def correlation_heatmap(corr: pd.DataFrame) -> go.Figure:
+    """
+    상관계수 히트맵 : 1 = 완전히 같이 움직임, 0 = 무관, -1 = 정반대로 움직임
+    파랑(낮음) → 빨강(높음). 낮을수록 섞었을 때 분산 효과가 큼
+    """
+    z = corr.values
+    text = [[f"{v:.2f}" for v in row] for row in z]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=list(corr.columns), y=list(corr.index), text=text, texttemplate="%{text}",
+        colorscale="RdBu_r", zmin=-1, zmax=1, colorbar=dict(thickness=12),
+        hovertemplate="%{y} ↔ %{x}<br>상관계수 %{z:.2f}<extra></extra>",
+    ))
+    fig = _base_layout(fig, max(360, 60 * len(corr) + 120))
+    fig.update_layout(hovermode="closest", margin=dict(l=10, r=10, t=20, b=10))
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    fig.update_xaxes(showgrid=False, tickangle=-30)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# 6) 전략 실험실용 차트
+# ---------------------------------------------------------------------------
+def lab_multi_chart(table: pd.DataFrame) -> go.Figure:
+    """
+    여러 종목에 같은 전략을 돌린 결과 : 종목별 '내 전략 CAGR' vs 'Buy & Hold CAGR' 막대
+    막대 위 색 띠로 시장(미국/한국)을 구분
+    """
+    labels = [f"{n} ({m})" for n, m in zip(table["종목"], table["시장"])]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=labels, y=table["전략 CAGR"] * 100, name="🧪 내 전략", marker_color=STRATEGY_COLOR,
+                         hovertemplate="%{y:+.2f}%"))
+    fig.add_trace(go.Bar(x=labels, y=table["B&H CAGR"] * 100, name="Buy & Hold", marker_color="#c9d1d9",
+                         hovertemplate="%{y:+.2f}%"))
+    fig.add_hline(y=0, line_width=1, line_color="#24292f")
+    fig = _base_layout(fig, 380, "CAGR (%)")
+    fig.update_layout(barmode="group", hovermode="x unified")
+    fig.update_xaxes(type="category")
+    return fig

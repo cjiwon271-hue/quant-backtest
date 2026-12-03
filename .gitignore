@@ -1,0 +1,7 @@
+# GitHub 에 올리지 않을 파일 목록 (용량이 크거나, 내 컴퓨터에서만 의미 있는 파일)
+venv/
+__pycache__/
+*.pyc
+logs/
+github_upload/
+.streamlit/secrets.toml

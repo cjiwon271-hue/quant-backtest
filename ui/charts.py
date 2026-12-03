@@ -382,3 +382,112 @@ def lab_multi_chart(table: pd.DataFrame) -> go.Figure:
     fig.update_layout(barmode="group", hovermode="x unified")
     fig.update_xaxes(type="category")
     return fig
+
+
+# ---------------------------------------------------------------------------
+# 시세 탭: 증권 앱 스타일 주가 차트 (캔들 + 거래량 + 보조지표)
+# ---------------------------------------------------------------------------
+UP_COLOR, DOWN_COLOR = "#d1242f", "#0969da"     # 한국 관례: 상승 빨강 · 하락 파랑
+
+
+def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", mas=(),
+                show_bb: bool = False, show_rsi: bool = False, show_macd: bool = False,
+                prev_close: float | None = None, currency: str = "USD") -> go.Figure:
+    """
+    증권 앱처럼 생긴 주가 차트
+      df          : Open·High·Low·Close·Volume (+ services.market.add_indicators 가 붙인 지표 열)
+      date_format : x축 글자 형식 ("%H:%M" 이면 시:분)
+      chart_type  : "캔들" (봉 차트) 또는 "라인" (종가 선)
+      prev_close  : 1일 차트에 '전일 종가' 점선을 그릴 때
+    x축은 '날짜 순번'으로 그려서 장이 쉬는 밤 · 주말 · 공휴일의 빈 공간이 생기지 않게 했어요. (증권 앱과 같은 방식)
+    """
+    rows = ["price", "volume"] + (["rsi"] if show_rsi else []) + (["macd"] if show_macd else [])
+    heights = {"price": 0.58, "volume": 0.16, "rsi": 0.13, "macd": 0.13}
+    total = sum(heights[r] for r in rows)
+    fig = make_subplots(rows=len(rows), cols=1, shared_xaxes=True, vertical_spacing=0.025,
+                        row_heights=[heights[r] / total for r in rows])
+    row_of = {name: i + 1 for i, name in enumerate(rows)}
+    x = df.index.strftime(date_format)
+    price_fmt = ",.0f" if currency == "KRW" else ",.2f"
+
+    # 1) 주가
+    if chart_type == "캔들":
+        fig.add_trace(go.Candlestick(
+            x=x, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"], name="주가",
+            increasing=dict(line=dict(color=UP_COLOR, width=1), fillcolor=UP_COLOR),
+            decreasing=dict(line=dict(color=DOWN_COLOR, width=1), fillcolor=DOWN_COLOR),
+            showlegend=False), row=1, col=1)
+    else:
+        first, last = df["Close"].iloc[0], df["Close"].iloc[-1]
+        color = UP_COLOR if last >= (prev_close or first) else DOWN_COLOR
+        fig.add_trace(go.Scatter(x=x, y=df["Close"], name="종가", mode="lines",
+                                 line=dict(color=color, width=2), showlegend=False,
+                                 hovertemplate=f"%{{y:{price_fmt}}}<extra>종가</extra>"), row=1, col=1)
+
+    for n in mas:
+        col = f"MA{n}"
+        if col in df:
+            from services.market import MA_COLORS
+            fig.add_trace(go.Scatter(x=x, y=df[col], name=f"{n}선", mode="lines",
+                                     line=dict(color=MA_COLORS.get(n, "#999"), width=1.3),
+                                     hovertemplate=f"%{{y:{price_fmt}}}<extra>{n}선</extra>"), row=1, col=1)
+    if show_bb and "BB_upper" in df:
+        for col, label in (("BB_upper", "볼린저 상단"), ("BB_lower", "볼린저 하단")):
+            fig.add_trace(go.Scatter(x=x, y=df[col], name=label, mode="lines",
+                                     line=dict(color="#a78bfa", width=1, dash="dot"),
+                                     fill="tonexty" if col == "BB_lower" else None,
+                                     fillcolor="rgba(167,139,250,0.08)",
+                                     hovertemplate=f"%{{y:{price_fmt}}}<extra>{label}</extra>"), row=1, col=1)
+    if prev_close:
+        fig.add_hline(y=prev_close, line=dict(color="#8b949e", width=1, dash="dash"),
+                      annotation_text="전일 종가", annotation_position="top left",
+                      annotation_font=dict(size=11, color="#8b949e"), row=1, col=1)
+
+    # 2) 거래량 (그 봉이 올랐으면 빨강, 내렸으면 파랑)
+    up = df["Close"] >= df["Open"]
+    fig.add_trace(go.Bar(x=x, y=df["Volume"], name="거래량", showlegend=False,
+                         marker_color=np.where(up, UP_COLOR, DOWN_COLOR), opacity=0.55,
+                         hovertemplate="%{y:,.0f}<extra>거래량</extra>"), row=row_of["volume"], col=1)
+
+    # 3) RSI
+    if show_rsi and "RSI" in df:
+        r = row_of["rsi"]
+        fig.add_trace(go.Scatter(x=x, y=df["RSI"], name="RSI", mode="lines", showlegend=False,
+                                 line=dict(color="#8b5cf6", width=1.3),
+                                 hovertemplate="%{y:.1f}<extra>RSI</extra>"), row=r, col=1)
+        for level in (70, 30):
+            fig.add_hline(y=level, line=dict(color="#d0d7de", width=1, dash="dot"), row=r, col=1)
+        fig.update_yaxes(range=[0, 100], tickvals=[30, 70], row=r, col=1)
+
+    # 4) MACD
+    if show_macd and "MACD" in df:
+        r = row_of["macd"]
+        fig.add_trace(go.Bar(x=x, y=df["MACD_hist"], name="MACD 히스토그램", showlegend=False,
+                             marker_color=np.where(df["MACD_hist"] >= 0, UP_COLOR, DOWN_COLOR), opacity=0.45,
+                             hovertemplate="%{y:.2f}<extra>히스토그램</extra>"), row=r, col=1)
+        fig.add_trace(go.Scatter(x=x, y=df["MACD"], name="MACD", mode="lines", showlegend=False,
+                                 line=dict(color="#1f6feb", width=1.2),
+                                 hovertemplate="%{y:.2f}<extra>MACD</extra>"), row=r, col=1)
+        fig.add_trace(go.Scatter(x=x, y=df["MACD_signal"], name="시그널", mode="lines", showlegend=False,
+                                 line=dict(color="#f59e0b", width=1.2),
+                                 hovertemplate="%{y:.2f}<extra>시그널</extra>"), row=r, col=1)
+
+    # 오른쪽 위 이름표 (보조지표 칸이 무엇인지)
+    for name, label in (("volume", "거래량"), ("rsi", "RSI(14)"), ("macd", "MACD(12,26,9)")):
+        if name in row_of:
+            axis = "y domain" if row_of[name] == 1 else f"y{row_of[name]} domain"
+            fig.add_annotation(text=label, xref="paper", yref=axis, x=0.005, y=0.98, showarrow=False,
+                               xanchor="left", yanchor="top", font=dict(size=11, color="#57606a"))
+
+    height = 420 + 110 * (len(rows) - 2)
+    _base_layout(fig, height=height)
+    fig.update_layout(xaxis_rangeslider_visible=False, dragmode="pan", bargap=0.15,
+                      margin=dict(l=6, r=6, t=26, b=6))
+    fig.update_xaxes(type="category", nticks=6, showspikes=True, spikemode="across",
+                     spikethickness=1, spikecolor="#8b949e", spikedash="dot")
+    fig.update_yaxes(side="right", tickformat=price_fmt, row=1, col=1)
+    fig.update_yaxes(side="right", showticklabels=False, row=row_of["volume"], col=1)
+    for name in ("rsi", "macd"):
+        if name in row_of:
+            fig.update_yaxes(side="right", row=row_of[name], col=1)
+    return fig

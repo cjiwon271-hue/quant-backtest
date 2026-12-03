@@ -16,10 +16,13 @@ app.py : 앱의 '시작점'(정문). 실행하기.bat 을 더블클릭하면 이
     services/selfcheck.py  → 자가 진단 (실제 데이터로 데이터 · 계산 · 퀀트 · 예외 점검)
     verification/          → 앱 코드와 별개로 짠 독립 계산기 (자가 진단에서 비교용)
     ui/selfcheck_view.py   → 자가 진단 탭 화면 (환경 준비 완료 표시 포함)
+    data/realtime.py       → 시세 탭 데이터 (현재가 · 분봉/일봉 · 시장 지수 · 기업 정보 · 뉴스)
+    services/market.py     → 시세 탭 보조지표 · 관심종목 · 숫자 표시
+    ui/market_view.py      → 시세 탭 화면 (증권 앱의 현재가 · 차트 화면)
     ui/charts.py           → plotly 차트
 
 탭 구조
-    "백테스트" · "전략 실험실" · "최적화" · "리스크" · "자가 진단" 탭. 나중에 탭을 추가하려면
+    "시세" · "백테스트" · "전략 실험실" · "최적화" · "리스크" · "자가 진단" 탭. 나중에 탭을 추가하려면
     TABS 목록에 이름을 넣고, 아래 with 블록을 하나 더 만들면 됩니다.
 
 결과 기억하기
@@ -46,6 +49,7 @@ from ui.optimization_view import render_optimization_tab  # noqa: E402
 from ui.risk_view import render_risk_tab  # noqa: E402
 from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
+from ui.market_view import render_market_tab  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 화면 꾸미기 (CSS : 웹페이지의 글꼴·간격·색을 정하는 언어)
@@ -87,8 +91,15 @@ settings, run_clicked = render_sidebar()
 # ---------------------------------------------------------------------------
 # 탭
 # ---------------------------------------------------------------------------
-TABS = ["📊 백테스트", "🧪 전략 실험실", "🎯 최적화", "⚠️ 리스크", "🩺 자가 진단"]   # ← 새 탭은 여기에 이름을 추가하고 아래에 with 블록을 하나 더
-backtest_tab, lab_tab, optimization_tab, risk_tab, selfcheck_tab = st.tabs(TABS)
+TABS = ["📈 시세", "📊 백테스트", "🧪 전략 실험실", "🎯 최적화", "⚠️ 리스크", "🩺 자가 진단"]   # ← 새 탭은 여기에 이름을 추가하고 아래에 with 블록을 하나 더
+market_tab, backtest_tab, lab_tab, optimization_tab, risk_tab, selfcheck_tab = st.tabs(TABS)
+
+with market_tab:
+    try:
+        render_market_tab()
+    except Exception:
+        log_error(traceback.format_exc())
+        st.error("시세 화면을 그리는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요. (logs/app_errors.txt 에 기록됨)")
 
 with backtest_tab:
     # 1) 버튼을 눌렀으면 실행

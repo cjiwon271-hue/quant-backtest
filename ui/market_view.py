@@ -180,9 +180,12 @@ def _detail_grid(quote, profile: dict | None):
         ("고가", colored(quote.high)), ("저가", colored(quote.low)),
         ("거래량", format_volume(quote.volume)), ("52주 최고", format_price(quote.year_high, cur)),
         ("52주 최저", format_price(quote.year_low, cur)), ("시가총액", format_big(quote.market_cap, cur)),
-        ("PER", ratio(p.get("per"), "배")), ("PBR", ratio(p.get("pbr"), "배")),
-        ("배당수익률", "-" if p.get("dividend_yield") is None else f"{p['dividend_yield']:.2%}"),
     ]
+    if profile:                                  # 기업 정보를 받았을 때만 투자 지표 칸을 보여줌 (빈칸만 늘어나지 않게)
+        items += [
+            ("PER", ratio(p.get("per"), "배")), ("PBR", ratio(p.get("pbr"), "배")),
+            ("배당수익률", "-" if p.get("dividend_yield") is None else f"{p['dividend_yield']:.2%}"),
+        ]
     cells = "".join(f"<div><div class='k'>{k}</div><div class='v'>{v}</div></div>" for k, v in items)
     st.markdown(f"<div class='mk-grid'>{cells}</div>", unsafe_allow_html=True)
 

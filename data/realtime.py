@@ -313,8 +313,10 @@ def get_market_overview() -> LoadResult:
 def _download_profile(ticker: str) -> dict:
     import yfinance as yf
     info = yf.Ticker(ticker).info or {}
-    if not info:
-        raise ValueError("정보 없음")
+    # 야후가 막혔을 때는 오류 대신 거의 빈 정보를 주기도 해서, 핵심 항목이 하나도 없으면 실패로 봄
+    # (실패는 캐시에 저장되지 않아서 다음에 다시 시도해요)
+    if not any(info.get(k) for k in ("longName", "shortName", "marketCap", "trailingPE", "sector")):
+        raise ValueError("기업 정보가 비어 있음 (야후 일시 제한)")
     return info
 
 
@@ -414,4 +416,6 @@ def _friendly(ticker: str, error: Exception, what: str) -> str:
         return f"🌐 인터넷 연결 문제로 '{ticker}' {what}을(를) 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
     if "Rate" in text or "Too Many" in text:
         return f"⏳ 요청이 많아 야후가 잠시 막았어요. 1분쯤 뒤에 다시 시도해 주세요. ({what})"
+    if "비어 있음" in text:
+        return f"⏳ 야후가 지금 '{ticker}' {what}을(를) 주지 않고 있어요. 잠시 후 다시 열면 보일 수 있어요."
     return f"🔍 '{ticker}' {what}을(를) 불러오지 못했어요. 티커가 맞는지 확인해 주세요."

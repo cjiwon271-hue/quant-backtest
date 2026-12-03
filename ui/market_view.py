@@ -18,8 +18,6 @@ ui/market_view.py : '📈 시세' 탭 화면 (증권 앱의 현재가 · 차트 
 from __future__ import annotations
 
 import traceback
-from datetime import datetime
-
 import pandas as pd
 import streamlit as st
 
@@ -159,7 +157,7 @@ def _quote_header(symbol: dict, quote, status: dict):
               <div class='price' style='color:{color}'>{format_price(quote.price, quote.currency)}</div>
               <div class='chg' style='color:{color}'>{format_change(quote.change, quote.change_pct, quote.currency)}</div>
               <div class='meta'><b style='color:{state_color}'>● {status['tz_name']} {state}</b>
-                 · 현지 {status['local_time']} · {DELAY_NOTE[market]} · 갱신 {datetime.now().strftime('%H:%M:%S')}</div>
+                 · 현지 {status['local_time']} · {DELAY_NOTE[market]} · 갱신 {pd.Timestamp.now(tz='Asia/Seoul').strftime('%H:%M:%S')} (한국 시각)</div>
             </div>""",
         unsafe_allow_html=True,
     )
@@ -202,6 +200,8 @@ def _live_section(symbol: dict, profile: dict | None):
             st.error(quote_result.error)
             return
         quote = quote_result.data
+        if profile and profile.get("name") and market == "US":
+            symbol = {**symbol, "name": profile["name"]}       # 미국 종목은 티커 대신 회사 이름 표시
         _quote_header(symbol, quote, status)
         _detail_grid(quote, profile)
         _chart(symbol, quote)
@@ -230,10 +230,11 @@ def _chart(symbol: dict, quote):
         show_rsi="RSI" in indicators, show_macd="MACD" in indicators,
         prev_close=quote.prev_close if period_key == "1일" else None, currency=quote.currency,
     )
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "scrollZoom": True})
+    # 폰에서 차트 위를 손가락으로 쓸어도 화면이 위아래로 스크롤되도록 차트 끌기 · 휠 확대는 껐어요
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "scrollZoom": False})
     unit = {"1m": "1분봉", "5m": "5분봉", "30m": "30분봉", "1d": "일봉", "1wk": "주봉", "1mo": "월봉"}[interval]
     note = " · 장 시작 전이면 직전 거래일 모습이에요" if period_key == "1일" else ""
-    st.caption(f"{unit} · 봉 {len(data):,}개 · 출처 {result.source}{note} · 손가락으로 끌면 옆으로 이동, 두 손가락으로 확대")
+    st.caption(f"{unit} · 봉 {len(data):,}개 · 출처 {result.source}{note} · 차트를 누르면 그 시점의 값이 보여요")
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +338,7 @@ def _news_section(ticker: str):
 
 def _profile_section(profile: dict | None, currency: str):
     if not profile:
-        st.info("기업 정보를 불러오지 못했어요.")
+        st.info(st.session_state.get("mk_profile_error") or "기업 정보를 불러오지 못했어요.")
         return
     recommendation = {"strong_buy": "적극 매수", "buy": "매수", "hold": "보유", "underperform": "비중 축소",
                       "sell": "매도"}.get(profile.get("recommendation") or "", "-")
@@ -375,6 +376,7 @@ def render_market_tab():
     run_every = _chart_controls(market)
     profile_result = get_profile(ticker)
     profile = profile_result.data if profile_result.ok else None
+    st.session_state["mk_profile_error"] = None if profile_result.ok else profile_result.error
 
     # 자동 새로고침: 이 부분만 run_every 초마다 다시 실행 (None 이면 한 번만)
     st.fragment(run_every=run_every)(_live_section)(symbol, profile)

@@ -481,7 +481,7 @@ def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", 
 
     height = 420 + 110 * (len(rows) - 2)
     _base_layout(fig, height=height)
-    fig.update_layout(xaxis_rangeslider_visible=False, dragmode="pan", bargap=0.15,
+    fig.update_layout(xaxis_rangeslider_visible=False, dragmode=False, bargap=0.15,
                       margin=dict(l=6, r=6, t=26, b=6))
     fig.update_xaxes(type="category", nticks=6, showspikes=True, spikemode="across",
                      spikethickness=1, spikecolor="#8b949e", spikedash="dot")

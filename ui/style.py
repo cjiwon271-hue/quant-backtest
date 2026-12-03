@@ -111,6 +111,12 @@ GLOBAL_CSS = f"""
 
   /* 알약(pills) · 구간 선택(segmented) 버튼 */
   [data-testid="stButtonGroup"] button {{ border-radius:999px !important; font-weight:600; }}
+  @media (max-width: 640px) {{
+      /* 폰: 버튼 묶음을 한 줄로, 넘치면 옆으로 밀어서 보기 */
+      [data-testid="stButtonGroup"] > div {{ flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }}
+      [data-testid="stButtonGroup"] > div::-webkit-scrollbar {{ display:none; }}
+      [data-testid="stButtonGroup"] button {{ flex:0 0 auto; padding:.25rem .8rem !important; min-height:34px; }}
+  }}
 
   /* 사이드바 (백테스트 설정) */
   [data-testid="stSidebar"] {{ background:{COLORS['card']}; border-right:1px solid {COLORS['line']}; }}

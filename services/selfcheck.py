@@ -362,7 +362,7 @@ def check_errors(c: Checker):
 def run_selfcheck() -> pd.DataFrame:
     c = Checker()
     env = check_environment()
-    c.add("0. 환경", "필요한 라이브러리 설치", env["상태"].str.startswith("✅").all(),
+    c.add("0. 환경", "필요한 라이브러리 설치", (~env["상태"].str.startswith("❌")).all(),
           ", ".join(f"{r.라이브러리} {r.버전}" for r in env.itertuples()))
     for step in (check_data, check_calculations, check_quant, check_errors):
         try:

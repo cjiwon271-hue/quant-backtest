@@ -10,48 +10,45 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
 <style>
   /* 색은 앱 디자인 시스템(ui/theme.py)과 같아요. 파이썬이 보내 준 theme 값으로 chart.js 가 한 번 더 맞춰요. */
-  :root { --bg:#131D2D; --bg2:#192438; --text:#F4F6FA; --sub:#A0AEC0; --faint:#69778B; --line:#1F2B40; --line2:#172133;
-          --up:#36B98A; --down:#E16D79; --accent:#638BFF; }
+  :root { --bg:#17181B; --bg2:#202226; --text:#ECEDEF; --sub:#8B8F98; --faint:#8B8F98; --line:#2A2C31; --line2:#2A2C31;
+          --up:#EF5B5F; --down:#5B8DEF; --accent:#8B7CFF; }
   * { box-sizing: border-box; }
   html, body { margin:0; padding:0; background:transparent; color:var(--text); font-variant-numeric: tabular-nums;
-               font-family:'Inter Variable', Inter, 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
-  #wrap { background:var(--bg); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  #toolbar { display:flex; gap:6px; align-items:center; padding:7px 8px; border-bottom:1px solid var(--line2); overflow-x:auto; scrollbar-width:none; }
+               font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+  #wrap { background:var(--bg); border-radius:16px; overflow:hidden; }
+  #toolbar { display:flex; gap:8px; align-items:center; padding:8px 12px; overflow-x:auto; scrollbar-width:none; }
   #toolbar::-webkit-scrollbar { display:none; }
-  .grp { display:flex; gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; flex:0 0 auto; }
-  .btn { transition:background-color .18s, color .18s; border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 10px;
-         cursor:pointer; white-space:nowrap; border-right:1px solid var(--line2); min-height:32px; }
-  .grp .btn:last-child { border-right:none; }
+  .grp { display:flex; gap:2px; background:var(--bg2); padding:2px; border-radius:10px; overflow:hidden; flex:0 0 auto; }
+  .btn { transition:background-color .18s, color .18s; border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 12px;
+         cursor:pointer; white-space:nowrap; border-radius:8px; min-height:32px; }
+  
   .btn:hover { color:var(--text); background:var(--bg2); }
-  .btn.on { background:var(--bg2); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
-  .btn.plain { border:1px solid var(--line); border-radius:6px; }
+  .btn.on { background:var(--line); color:var(--text); }
+  .btn.plain { background:var(--bg2); border-radius:10px; }
   .sep { width:1px; height:18px; background:var(--line); flex:0 0 auto; }
   #chartbox { position:relative; }
   #chart { width:100%; }
-  #legend { position:absolute; left:10px; top:8px; right:70px; z-index:5; pointer-events:none; font-size:11.5px; line-height:1.55; }
-  #legend .row1 { font-weight:600; font-size:13px; color:var(--text); }
+  #legend { position:absolute; left:12px; top:8px; right:72px; z-index:5; pointer-events:none; font-size:12px; line-height:1.5; }
+  #legend .row1 { font-weight:600; font-size:12px; color:var(--text); }
   #legend .ohlc span { margin-right:9px; color:var(--text); }
   #legend .k { color:var(--sub); margin-right:3px; font-weight:400; }
   #legend .ind span { margin-right:9px; font-weight:500; }
-  #badge { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:4px;
-           margin-left:8px; vertical-align:middle; border:1px solid currentColor; }
+  #badge { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px;
+           margin-left:8px; vertical-align:middle; background:var(--bg2); }
   #badge.live { color:var(--up); }
   #badge.delay { color:var(--sub); }
   #badge .dot { width:5px; height:5px; border-radius:50%; background:currentColor; }
   #badge.live .dot { animation:pulse 1.2s infinite; }
   @keyframes pulse { 0%{opacity:1} 50%{opacity:.25} 100%{opacity:1} }
-  #help { display:none; padding:12px 14px; border-top:1px solid var(--line2); font-size:12.5px; line-height:1.65; color:var(--sub); }
+  #help { display:none; padding:12px 16px 16px; font-size:12px; line-height:1.5; color:var(--sub); }
   #help b { color:var(--text); font-weight:600; }
   #help .item { margin-bottom:6px; }
-  #msg { padding:44px 16px; text-align:center; color:var(--sub); font-size:13px; display:none; }
+  #msg { padding:48px 16px; text-align:center; color:var(--sub); font-size:14px; display:none; }
   @media (max-width: 500px) {
-    #legend { font-size:10.5px; line-height:1.45; }
-    #legend .row1 { font-size:12px; }
     #legend .ohlc span { margin-right:6px; }
-    .btn { padding:8px 8px; font-size:11.5px; }
+    .btn { padding:8px 8px; }
   }
 </style>
 </head>

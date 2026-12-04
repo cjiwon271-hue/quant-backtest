@@ -18,11 +18,11 @@ from plotly.subplots import make_subplots
 from backtest import drawdown_series
 from ui import theme as T
 
-# 색깔 정리 (전부 디자인 시스템 ui/theme.py 에서): 전략 = 포인트 파랑, Buy & Hold = 회색, 벤치마크 = 채도 낮은 계열색
-STRATEGY_COLOR = T.ACCENT
-BUY_HOLD_COLOR = T.MUTED
-BENCH_COLORS = [T.SERIES[1], T.SERIES[4], T.SERIES[3], T.SERIES[5], T.SERIES[6]]
-BUY_COLOR, SELL_COLOR = T.POS, T.NEG
+# 색깔 정리 (전부 디자인 시스템 ui/theme.py 에서, 그릴 때마다 지금 설정의 색으로):
+#   전략 = 포인트 색, Buy & Hold = 보조 글자색, 벤치마크 = 채도 낮은 계열색, 매수/매도 = 상승/하락 색
+def _bench_colors():
+    s = T.SERIES
+    return [s[1], s[4], s[3], s[5], s[6]]
 
 
 def _base_layout(fig: go.Figure, height: int = 420, y_title: str = "") -> go.Figure:
@@ -32,21 +32,21 @@ def _base_layout(fig: go.Figure, height: int = 420, y_title: str = "") -> go.Fig
       - 축 글자는 회색 작은 글씨, 단위는 축 제목으로, 범례는 위쪽 한 줄
     """
     fig.update_layout(
-        template="plotly_dark",
+        template="plotly_dark" if T.mode() == "dark" else "plotly_white",
         height=height,
         margin=dict(l=8, r=8, t=36, b=8),
         hovermode="x unified",               # 마우스를 올리면 같은 날짜의 모든 값을 한 번에 표시
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, bgcolor="rgba(0,0,0,0)",
-                    font=dict(size=11, color=T.TEXT_2)),
-        font=dict(family=T.FONT, size=11, color=T.MUTED),
+                    font=dict(size=12, color=T.TEXT_2)),
+        font=dict(family=T.FONT, size=12, color=T.TEXT_2),
         paper_bgcolor=T.SURFACE, plot_bgcolor=T.SURFACE,
-        hoverlabel=dict(bgcolor=T.BG, font_color=T.TEXT, bordercolor=T.LINE, font_family=T.FONT),
+        hoverlabel=dict(bgcolor=T.SURFACE_2, font_color=T.TEXT, bordercolor=T.SURFACE_2, font_family=T.FONT, font_size=12),
         yaxis_title=y_title,
     )
-    fig.update_xaxes(showgrid=False, showline=True, linecolor=T.LINE, ticks="outside", tickcolor=T.LINE,
-                     ticklen=4, tickfont=dict(size=10, color=T.MUTED), title_font=dict(size=11, color=T.MUTED))
-    fig.update_yaxes(gridcolor=T.LINE_SOFT, gridwidth=1, zeroline=True, zerolinecolor=T.LINE, zerolinewidth=1,
-                     showline=False, tickfont=dict(size=10, color=T.MUTED), title_font=dict(size=11, color=T.MUTED))
+    fig.update_xaxes(showgrid=False, showline=False, ticks="", tickfont=dict(size=12, color=T.TEXT_2),
+                     title_font=dict(size=12, color=T.TEXT_2))
+    fig.update_yaxes(gridcolor=T.LINE, gridwidth=1, zeroline=True, zerolinecolor=T.LINE, zerolinewidth=1,
+                     showline=False, tickfont=dict(size=12, color=T.TEXT_2), title_font=dict(size=12, color=T.TEXT_2))
     return fig
 
 
@@ -63,11 +63,11 @@ def equity_chart(curves: pd.DataFrame, strategy_name: str, buy_hold_name: str) -
     for name in curves.columns:
         pct = (curves[name] - 1) * 100
         if name == strategy_name:
-            style = dict(color=STRATEGY_COLOR, width=3)
+            style = dict(color=T.ACCENT, width=3)
         elif name == buy_hold_name:
-            style = dict(color=BUY_HOLD_COLOR, width=2, dash="dash")
+            style = dict(color=T.TEXT_2, width=2, dash="dash")
         else:
-            style = dict(color=BENCH_COLORS[bench_i % len(BENCH_COLORS)], width=1.6)
+            style = dict(color=_bench_colors()[bench_i % len(_bench_colors())], width=1.6)
             bench_i += 1
         fig.add_trace(go.Scatter(
             x=pct.index, y=pct, name=name, mode="lines", line=style,
@@ -112,7 +112,7 @@ def price_chart(prices: pd.Series, trades: pd.DataFrame, indicators: dict,
         ), row=1, col=1)
 
     # 매수(▲ 초록) / 매도(▼ 빨강) 표시
-    for kind, symbol, color in [("매수", "triangle-up", BUY_COLOR), ("매도", "triangle-down", SELL_COLOR)]:
+    for kind, symbol, color in [("매수", "triangle-up", T.UP), ("매도", "triangle-down", T.DOWN)]:
         points = trades[trades["type"] == kind]
         if points.empty:
             continue
@@ -128,8 +128,8 @@ def price_chart(prices: pd.Series, trades: pd.DataFrame, indicators: dict,
         fig.add_trace(go.Scatter(x=rsi.index, y=rsi, name="RSI", mode="lines",
                                  line=dict(color=T.SERIES[3], width=1.3), hovertemplate="%{y:.1f}"), row=2, col=1)
         low, high = rsi_levels or (30, 70)
-        fig.add_hline(y=low, line_dash="dot", line_color=BUY_COLOR, row=2, col=1)
-        fig.add_hline(y=high, line_dash="dot", line_color=SELL_COLOR, row=2, col=1)
+        fig.add_hline(y=low, line_dash="dot", line_color=T.UP, row=2, col=1)
+        fig.add_hline(y=high, line_dash="dot", line_color=T.DOWN, row=2, col=1)
         fig.update_yaxes(range=[0, 100], title_text="RSI", row=2, col=1)
 
     fig = _base_layout(fig, 520 if has_rsi else 440)
@@ -147,8 +147,8 @@ def drawdown_chart(results: list) -> go.Figure:
     """
     fig = go.Figure()
     styles = [
-        dict(color=STRATEGY_COLOR, fill="tozeroy", fillcolor="rgba(98,140,255,0.18)"),
-        dict(color=BUY_HOLD_COLOR, fill=None, fillcolor=None),
+        dict(color=T.ACCENT, fill="tozeroy", fillcolor="rgba(98,140,255,0.18)"),
+        dict(color=T.TEXT_2, fill=None, fillcolor=None),
     ]
     for result, style in zip(results, styles):
         dd = drawdown_series(result.returns) * 100
@@ -180,7 +180,7 @@ def heatmap_chart(grid: pd.DataFrame, x_label: str, y_label: str, title: str,
     z = grid.values.astype(float)
     text = [[("" if np.isnan(v) else format(v, value_format)) for v in row] for row in z]
     fig = go.Figure(go.Heatmap(
-        x=x, y=y, z=z, text=text, texttemplate="%{text}", textfont=dict(size=11, color=T.TEXT),
+        x=x, y=y, z=z, text=text, texttemplate="%{text}", textfont=dict(size=12, color=T.TEXT),
         colorscale=[[0, T.NEG], [0.5, T.SURFACE_2], [1, T.POS]], zmid=0,
         zmin=zrange[0] if zrange else None, zmax=zrange[1] if zrange else None,
         hovertemplate=f"{x_label}: %{{x}}<br>{y_label}: %{{y}}<br>값: %{{z:{value_format}}}<extra></extra>",
@@ -212,14 +212,14 @@ def sensitivity_bar_chart(train: pd.Series, test: pd.Series, x_label: str, metri
     fig = go.Figure()
     fig.add_trace(go.Bar(x=x, y=train.values, name="학습 구간", marker_color=T.FAINT,
                          hovertemplate="%{y:.2f}"))
-    fig.add_trace(go.Bar(x=x, y=test.values, name="검증 구간", marker_color=STRATEGY_COLOR,
+    fig.add_trace(go.Bar(x=x, y=test.values, name="검증 구간", marker_color=T.ACCENT,
                          hovertemplate="%{y:.2f}"))
     fig.add_annotation(x=str(best_x), y=float(train[best_x]), text="★ 학습 최고", showarrow=True,
                        arrowhead=2, yshift=10, font=dict(size=12))
     if str(current_x) != str(best_x):
         fig.add_annotation(x=str(current_x), y=float(max(train[current_x], test[current_x], 0)),
                            text="○ 현재 설정", showarrow=True, arrowhead=2, yshift=10, ay=-50,
-                           font=dict(size=12, color=STRATEGY_COLOR))
+                           font=dict(size=12, color=T.ACCENT))
     fig.add_hline(y=0, line_width=1, line_color=T.LINE)
     fig = _base_layout(fig, 400, metric_name)
     fig.update_layout(barmode="group", hovermode="x unified")
@@ -233,7 +233,7 @@ def split_equity_chart(curves: pd.DataFrame, split_date) -> go.Figure:
     오른쪽 파란 배경 = 검증 구간 (학습 때 한 번도 보지 않은 기간)
     """
     fig = go.Figure()
-    palette = [STRATEGY_COLOR, T.SERIES[1], BUY_HOLD_COLOR]
+    palette = [T.ACCENT, T.SERIES[1], T.TEXT_2]
     for i, name in enumerate(curves.columns):
         pct = (curves[name] - 1) * 100
         style = dict(color=palette[i % len(palette)], width=2.6 if i == 0 else 1.8)
@@ -257,7 +257,7 @@ def param_path_chart(path: pd.DataFrame, x_label: str, y_label: str | None) -> g
     """
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=path.index, y=path["x"].astype(float), name=x_label, mode="lines+markers",
-                             line=dict(shape="hv", color=STRATEGY_COLOR, width=2)))
+                             line=dict(shape="hv", color=T.ACCENT, width=2)))
     if y_label is not None and "y" in path:
         fig.add_trace(go.Scatter(x=path.index, y=path["y"].astype(float), name=y_label, mode="lines+markers",
                                  line=dict(shape="hv", color=T.SERIES[1], width=2)))
@@ -269,7 +269,7 @@ def compare_bar_chart(series: dict, x_label: str, metric_name: str, best: dict) 
     파라미터가 하나뿐인 전략(모멘텀)의 시장 비교 막대그래프
     series : {시장 이름: 파라미터 값별 성과 Series},  best : {시장 이름: 최적 x 값}
     """
-    colors = [STRATEGY_COLOR, T.SERIES[1]]
+    colors = [T.ACCENT, T.SERIES[1]]
     fig = go.Figure()
     for i, (name, values) in enumerate(series.items()):
         fig.add_trace(go.Bar(x=[str(v) for v in values.index], y=values.values, name=name,
@@ -287,7 +287,8 @@ def compare_bar_chart(series: dict, x_label: str, metric_name: str, best: dict) 
 # ---------------------------------------------------------------------------
 # 5) 리스크 탭용 차트
 # ---------------------------------------------------------------------------
-RISK_COLORS = [STRATEGY_COLOR, T.SERIES[4], BUY_HOLD_COLOR]
+def _risk_colors():
+    return [T.ACCENT, T.SERIES[4], T.TEXT_2]
 
 
 def rolling_chart(rolling: dict, column: str, y_title: str, percent: bool = False,
@@ -302,7 +303,7 @@ def rolling_chart(rolling: dict, column: str, y_title: str, percent: bool = Fals
         y = series * 100 if percent else series
         dash = "dash" if "Buy & Hold" in name else None
         fig.add_trace(go.Scatter(x=series.index, y=y, name=name, mode="lines",
-                                 line=dict(color=RISK_COLORS[i % 3], width=2 if i == 0 else 1.6, dash=dash),
+                                 line=dict(color=_risk_colors()[i % 3], width=2 if i == 0 else 1.6, dash=dash),
                                  hovertemplate="%{y:.1f}%" if percent else "%{y:.2f}"))
     if hline is not None:
         fig.add_hline(y=hline * 100 if percent else hline, line_dash="dot", line_color=T.NEG,
@@ -347,7 +348,7 @@ def mc_fan_chart(bands: pd.DataFrame, samples: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Scatter(x=x, y=bands[low] * 100, mode="lines", line=dict(width=0), fill="tonexty",
                                  fillcolor=f"rgba(98,140,255,{alpha})", name=label, hoverinfo="skip"))
     fig.add_trace(go.Scatter(x=x, y=bands["p50"] * 100, mode="lines", name="중간 경로 (50%)",
-                             line=dict(color=STRATEGY_COLOR, width=2.5), hovertemplate="%{y:+.1f}%"))
+                             line=dict(color=T.ACCENT, width=2.5), hovertemplate="%{y:+.1f}%"))
     fig.add_hline(y=0, line_width=1, line_color=T.TEXT_2)
     fig = _base_layout(fig, 380, "누적수익률 (%)")
     fig.update_xaxes(title_text="앞으로의 거래일 (252일 ≈ 1년)")
@@ -383,7 +384,7 @@ def lab_multi_chart(table: pd.DataFrame) -> go.Figure:
     """
     labels = [f"{n} ({m})" for n, m in zip(table["종목"], table["시장"])]
     fig = go.Figure()
-    fig.add_trace(go.Bar(x=labels, y=table["전략 CAGR"] * 100, name="내 전략", marker_color=STRATEGY_COLOR,
+    fig.add_trace(go.Bar(x=labels, y=table["전략 CAGR"] * 100, name="내 전략", marker_color=T.ACCENT,
                          hovertemplate="%{y:+.2f}%"))
     fig.add_trace(go.Bar(x=labels, y=table["B&H CAGR"] * 100, name="Buy & Hold", marker_color=T.FAINT,
                          hovertemplate="%{y:+.2f}%"))
@@ -451,7 +452,7 @@ def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", 
     if prev_close:
         fig.add_hline(y=prev_close, line=dict(color=T.MUTED, width=1, dash="dash"),
                       annotation_text="전일 종가", annotation_position="top left",
-                      annotation_font=dict(size=11, color=T.MUTED), row=1, col=1)
+                      annotation_font=dict(size=12, color=T.MUTED), row=1, col=1)
 
     # 2) 거래량 (그 봉이 올랐으면 빨강, 내렸으면 파랑)
     up = df["Close"] >= df["Open"]
@@ -487,7 +488,7 @@ def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", 
         if name in row_of:
             axis = "y domain" if row_of[name] == 1 else f"y{row_of[name]} domain"
             fig.add_annotation(text=label, xref="paper", yref=axis, x=0.005, y=0.98, showarrow=False,
-                               xanchor="left", yanchor="top", font=dict(size=11, color=T.MUTED))
+                               xanchor="left", yanchor="top", font=dict(size=12, color=T.MUTED))
 
     height = 420 + 110 * (len(rows) - 2)
     _base_layout(fig, height=height)
@@ -518,7 +519,7 @@ def portfolio_value_chart(value: pd.Series, initial: float) -> go.Figure:
         hovertemplate="%{x|%Y-%m-%d}<br>%{y:,.0f}원<extra></extra>",
     ))
     fig.add_hline(y=initial, line=dict(color=T.FAINT, width=1, dash="dot"),
-                  annotation_text="시작 금액", annotation_position="top left", annotation_font=dict(size=10, color=T.FAINT))
+                  annotation_text="시작 금액", annotation_position="top left", annotation_font=dict(size=12, color=T.FAINT))
     fig = _base_layout(fig, 300)
     _won_axis(fig, "평가금액 (원)")
     lo, hi = float(value.min()), float(value.max())
@@ -544,7 +545,7 @@ def return_histogram(returns: pd.Series, var95: float, es95: float, var99: float
                            (-var99 * 100, f"VaR 99%  −{var99:.2%}", "dot")):
         fig.add_vline(x=x, line=dict(color=T.TEXT_2 if dash != "solid" else T.NEG, width=1, dash=dash))
         fig.add_annotation(x=x, y=1, yref="paper", text=label, showarrow=False, xanchor="right", yanchor="top",
-                           textangle=-90, font=dict(size=10, color=T.TEXT_2), xshift=-3)
+                           textangle=-90, font=dict(size=12, color=T.TEXT_2), xshift=-3)
     fig = _base_layout(fig, 300)
     fig.update_xaxes(title_text="하루 수익률 (%)", ticksuffix="%", zeroline=False)
     fig.update_yaxes(title_text="일수")
@@ -560,7 +561,7 @@ def var_comparison_chart(var_table: pd.DataFrame) -> go.Figure:
         fig.add_trace(go.Bar(
             y=[f"신뢰수준 {i}" for i in var_table.index], x=var_table[col] * 100, name=col, orientation="h",
             marker_color=colors[col], text=[f"{v:.2%}" for v in var_table[col]], textposition="outside",
-            textfont=dict(size=10, color=T.TEXT_2), hovertemplate=f"{col} %{{x:.2f}}%<extra></extra>",
+            textfont=dict(size=12, color=T.TEXT_2), hovertemplate=f"{col} %{{x:.2f}}%<extra></extra>",
         ))
     fig = _base_layout(fig, 260)
     fig.update_xaxes(title_text="1일 예상 손실 (%)", ticksuffix="%", rangemode="tozero")
@@ -603,8 +604,8 @@ def frontier_chart(cloud: pd.DataFrame, special: dict) -> go.Figure:
     fig = go.Figure(go.Scattergl(
         x=cloud["vol"] * 100, y=cloud["ret"] * 100, mode="markers", name="무작위 비중",
         marker=dict(size=4, color=cloud["sharpe"], colorscale=[[0, T.SURFACE_2], [1, T.ACCENT_2]], opacity=0.55,
-                    colorbar=dict(title=dict(text="샤프", font=dict(size=10, color=T.MUTED)), thickness=8, outlinewidth=0,
-                                  tickfont=dict(size=9, color=T.MUTED))),
+                    colorbar=dict(title=dict(text="샤프", font=dict(size=12, color=T.MUTED)), thickness=8, outlinewidth=0,
+                                  tickfont=dict(size=12, color=T.MUTED))),
         hovertemplate="변동성 %{x:.1f}% · 기대수익 %{y:.1f}%<extra>무작위 비중</extra>",
     ))
     style = {"현재 비중": (T.TEXT, "circle-open", 13), "동일 비중": (T.MUTED, "square", 10),
@@ -613,7 +614,7 @@ def frontier_chart(cloud: pd.DataFrame, special: dict) -> go.Figure:
         color, symbol, size = style.get(name, (T.TEXT, "circle", 10))
         fig.add_trace(go.Scatter(
             x=[item["vol"] * 100], y=[item["ret"] * 100], mode="markers+text", name=name, text=[name],
-            textposition="top center", textfont=dict(size=10, color=color),
+            textposition="top center", textfont=dict(size=12, color=color),
             marker=dict(size=size, color=color, symbol=symbol, line=dict(width=1.5, color=color)),
             hovertemplate=f"{name}<br>변동성 %{{x:.1f}}% · 기대수익 %{{y:.1f}}% · 샤프 {item['sharpe']:.2f}<extra></extra>",
         ))
@@ -647,7 +648,7 @@ def stress_chart(df: pd.DataFrame) -> go.Figure:
     vals = d["포트폴리오"] * 100
     fig = go.Figure(go.Bar(
         y=labels, x=vals, orientation="h", marker_color=[T.NEG if v < 0 else T.POS for v in vals],
-        text=[f"{v:+.1f}%" for v in vals], textposition="outside", textfont=dict(size=10, color=T.TEXT_2),
+        text=[f"{v:+.1f}%" for v in vals], textposition="outside", textfont=dict(size=12, color=T.TEXT_2),
         customdata=[f"{r['시작']} ~ {r['끝']} · {r['일수']}거래일" for _, r in d.iterrows()],
         hovertemplate="%{y}<br>%{customdata}<br>%{x:+.2f}%<extra></extra>",
     ))

@@ -44,40 +44,40 @@ MODE_HELP = {MODES[0]: "'시험 조건'에서 고른 종목 하나로, 내 규�
              MODES[1]: "같은 규칙을 미국 · 한국 여러 종목에 똑같이 적용해서, 우연이 아니라 꾸준한지 확인해요."}
 CARD_CSS = f"""
 <style>
-  /* 전략 카드: 라디오 버튼을 목록형 카드로 (선택된 카드는 왼쪽 포인트 막대) */
-  .st-key-labcards [role="radiogroup"] {{ gap:.45rem; }}
+  /* 전략 카드: 라디오 버튼을 목록형 카드로 (선택된 카드는 밝은 표면 + 얇은 포인트 윤곽) */
+  .st-key-labcards [role="radiogroup"] {{ gap:8px; }}
   .st-key-labcards [role="radiogroup"] > label {{
-      background:{T.SURFACE}; border:1px solid {T.LINE}; border-radius:{T.RADIUS}; padding:.8rem .95rem; margin:0;
+      background:var(--surface);  border-radius:var(--r-card); padding:12px 16px; margin:0;
       width:100%; transition:border-color .12s, background .12s; align-items:flex-start; min-height:64px;
   }}
-  .st-key-labcards [role="radiogroup"] > label:hover {{ border-color:{T.MUTED}; }}
+  .st-key-labcards [role="radiogroup"] > label:hover {{  }}
   .st-key-labcards [role="radiogroup"] > label:has(input:checked) {{
-      border-color:{T.ACCENT}; background:{T.SURFACE_2}; box-shadow:inset 3px 0 0 {T.ACCENT};
+       background:var(--surface-2); box-shadow:inset 0 0 0 2px var(--accent);
   }}
-  .st-key-labcards [role="radiogroup"] > label p {{ font-weight:600; font-size:.95rem; color:{T.TEXT}; }}
+  .st-key-labcards [role="radiogroup"] > label p {{ font-weight:600; font-size:16px; color:var(--text); }}
   .st-key-labcards [data-testid="stCaptionContainer"] p,
-  .st-key-labcards [role="radiogroup"] > label small {{ font-weight:400 !important; font-size:.8rem !important; color:{T.MUTED} !important; }}
+  .st-key-labcards [role="radiogroup"] > label small {{ font-weight:400 !important; font-size:12px !important; color:var(--text-2) !important; }}
   @media (min-width: 900px) {{
       .st-key-labcards [role="radiogroup"] {{ display:grid !important; grid-template-columns:1fr 1fr; }}
   }}
   /* 규칙 문장 카드 */
-  .rule-card {{ background:{T.SURFACE}; border:1px solid {T.LINE}; border-radius:{T.RADIUS}; padding:1rem 1.1rem;
-               line-height:1.65; font-size:.9rem; color:{T.TEXT_2}; }}
-  .rule-card .rc-name {{ font-weight:700; font-size:.98rem; color:{T.TEXT}; margin-bottom:.6rem; }}
-  .rule-card .rc-row {{ display:flex; gap:.75rem; align-items:flex-start; margin-bottom:.4rem; }}
-  .rule-card .rc-row ul {{ margin:.15rem 0 0; padding-left:1.1rem; }}
-  .rule-card .rc-tag {{ flex:0 0 52px; text-align:center; font-size:.72rem; font-weight:700; padding:.12rem 0; border-radius:4px;
-                       margin-top:.15rem; border:1px solid; }}
-  .rule-card .rc-tag.buy {{ color:{T.POS}; border-color:rgba(57,185,138,.45); }}
-  .rule-card .rc-tag.sell {{ color:{T.NEG}; border-color:rgba(227,109,117,.45); }}
-  .rule-card .rc-foot {{ font-size:.76rem; color:{T.FAINT}; margin-top:.6rem; padding-top:.6rem; border-top:1px solid {T.LINE_SOFT}; }}
-  .lab-target {{ background:{T.SURFACE}; border:1px solid {T.LINE}; border-radius:{T.RADIUS_SM}; padding:.6rem .9rem;
-                font-size:.86rem; color:{T.TEXT_2}; margin-bottom:.5rem; }}
-  .lab-target b {{ color:{T.TEXT}; }}
-  .lab-verdict {{ background:{T.SURFACE}; border:1px solid {T.LINE}; border-left:3px solid {T.ACCENT}; border-radius:{T.RADIUS_SM};
-                 padding:.9rem 1rem; margin:.4rem 0 .8rem; line-height:1.6; }}
-  .lab-verdict .h {{ font-weight:700; font-size:.98rem; color:{T.TEXT}; }}
-  .lab-verdict ul {{ margin:.35rem 0 0; font-size:.86rem; color:{T.TEXT_2}; }}
+  .rule-card {{ background:var(--surface);  border-radius:var(--r-card); padding:16px 16px;
+               line-height:1.65; font-size:14px; color:var(--text-2); }}
+  .rule-card .rc-name {{ font-weight:700; font-size:16px; color:var(--text); margin-bottom:8px; }}
+  .rule-card .rc-row {{ display:flex; gap:12px; align-items:flex-start; margin-bottom:8px; }}
+  .rule-card .rc-row ul {{ margin:4px 0 0; padding-left:16px; }}
+  .rule-card .rc-tag {{ flex:0 0 52px; text-align:center; font-size:12px; font-weight:700; padding:0 0; border-radius:4px;
+                       margin-top:4px; }}
+  .rule-card .rc-tag.buy {{ color:var(--up); background:var(--up-soft); }}
+  .rule-card .rc-tag.sell {{ color:var(--down); background:var(--down-soft); }}
+  .rule-card .rc-foot {{ font-size:12px; color:var(--text-2); margin-top:8px; padding-top:8px;  }}
+  .lab-target {{ background:var(--surface);  border-radius:var(--r-ctl); padding:8px 16px;
+                font-size:14px; color:var(--text-2); margin-bottom:8px; }}
+  .lab-target b {{ color:var(--text); }}
+  .lab-verdict {{ background:var(--surface);   border-radius:var(--r-ctl);
+                 padding:16px 16px; margin:8px 0 12px; line-height:1.6; }}
+  .lab-verdict .h {{ font-weight:700; font-size:16px; color:var(--text); }}
+  .lab-verdict ul {{ margin:4px 0 0; font-size:14px; color:var(--text-2); }}
 </style>
 """
 
@@ -285,7 +285,7 @@ def _render_compare(rules: dict, settings: BacktestSettings | None):
     if settings is not None:
         st.markdown(f"<div class='lab-target'>시험할 종목 <b>{settings.name}</b> ({settings.ticker}) · "
                     f"{settings.start} ~ {settings.end} · 거래비용 {settings.cost_rate * 100:.2f}%"
-                    f"<div style='color:{T.FAINT};font-size:.76rem;margin-top:.15rem'>바꾸려면 위쪽 '시험 조건' 상자에서</div></div>",
+                    f"<div style='color:var(--text-2);font-size:12px;margin-top:4px'>바꾸려면 위쪽 '시험 조건' 상자에서</div></div>",
                     unsafe_allow_html=True)
     st.caption("기존 전략 3개는 기본 숫자(이동평균 20/60, 모멘텀 120일, RSI 14)로 함께 돌려서 비교해요.")
     if st.button("▶  이 전략으로 시험하기", key="lab_run", type="primary", width="stretch"):

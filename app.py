@@ -67,7 +67,8 @@ import config  # noqa: E402
 # ---------------------------------------------------------------------------
 # 페이지 기본 설정 (반드시 다른 st.~ 보다 먼저)
 # ---------------------------------------------------------------------------
-st.set_page_config(page_title=config.APP_SHORT_TITLE, page_icon=config.APP_ICON, layout="wide")
+_icon = _PROJECT / config.APP_ICON
+st.set_page_config(page_title=config.APP_SHORT_TITLE, page_icon=str(_icon) if _icon.exists() else None, layout="wide")
 
 from services.error_log import log_error  # noqa: E402  (set_page_config 뒤에 불러오기)
 from services.runner import RunnerError, run_pipeline  # noqa: E402
@@ -77,17 +78,27 @@ from ui.optimization_view import render_optimization_tab  # noqa: E402
 from ui.risk_view import render_risk_tab  # noqa: E402
 from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
-from ui.market_view import render_home, render_stock  # noqa: E402
+from ui.market_view import render_home, render_stock, render_watch  # noqa: E402
 from ui.components import error_state  # noqa: E402
-from ui.style import apply_style, rail_brand, rail_foot, render_app_bar  # noqa: E402
+from ui.style import app_bar_html, apply_style, rail_brand, rail_foot  # noqa: E402
 from ui.portfolio_view import render_portfolio  # noqa: E402
 from ui.guide import compare_popover, tab_intro  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# 디자인 적용 + 맨 위 앱 이름 줄 (글꼴 · 색 · 카드 모양은 ui/style.py 에서 정해요)
+# 디자인 적용 (글꼴 · 색 · 카드 모양은 ui/theme.py · ui/style.py 에서 정해요)
 # ---------------------------------------------------------------------------
+# (설정 칸을 다시 눌러 '선택 안 함'이 돼도 기본값으로 — 위젯을 그리기 전이라 바꿀 수 있음)
+if not st.session_state.get("ui_mode"):
+    st.session_state["ui_mode"] = "dark"           # 화면: 다크(기본) / 라이트
+if not st.session_state.get("ui_colors"):
+    st.session_state["ui_colors"] = "kr"           # 등락 색: 한국식(상승 빨강, 기본) / 미국식(상승 초록)
 apply_style()
-render_app_bar()
+
+# 숨겨진 컴포넌트 갤러리: 주소 끝에 ?view=gallery
+if st.query_params.get("view") == "gallery":
+    from ui.gallery import render_gallery  # noqa: E402
+    render_gallery()
+    st.stop()
 
 # ---------------------------------------------------------------------------
 # 화면을 옮겨 다녀도 입력값이 지워지지 않게
@@ -100,7 +111,8 @@ _KEEP_PREFIXES = (
     "mk_q", "mk_period", "mk_auto", "mk_refresh", "mk_tvwidget", "mk_sub",     # 종목 화면
     "lab_how", "lab_tpl", "lab_mode", "lab_p_", "lab_us", "lab_kr",            # 전략 실험실
     "research_page", "opt_mode", "risk_mode", "vt_on",
-    "pf_start", "pf_end", "pf_amount", "pf_view", "pf_mc_block",                                            # 포트폴리오
+    "pf_start", "pf_end", "pf_amount", "pf_view", "pf_mc_block",              # 내 자산 (포트폴리오)
+    "ui_", "home_mv",                                                          # 설정 · 홈
 )
 for _key in list(st.session_state.keys()):
     if isinstance(_key, str) and _key.startswith(_KEEP_PREFIXES) and not _key.endswith(("_btn", "_run")):
@@ -110,15 +122,30 @@ for _key in list(st.session_state.keys()):
             pass                                                              # 값을 넣을 수 없는 칸이면 그냥 둠
 
 # ---------------------------------------------------------------------------
-# 메뉴 (폰: 화면 아래 고정 · 컴퓨터: 위쪽) — 고른 화면만 그려서 빠름
+# 머리줄(로고 · 설정) + 메뉴 (컴퓨터: 왼쪽 고정 · 태블릿/폰: 위쪽에 붙는 탭) — 고른 화면만 그려서 빠름
 # ---------------------------------------------------------------------------
-NAV = ["홈", "종목", "포트폴리오", "투자 연구"]
+NAV = ["홈", "관심", "발견", "분석", "내 자산"]
+OLD_NAV = {"종목": "발견", "포트폴리오": "내 자산", "투자 연구": "분석"}      # 예전 이름으로 저장된 값 호환
 RESEARCH = ["백테스트", "전략 실험실", "최적화", "리스크", "앱 점검"]
-st.session_state.setdefault("nav", NAV[0])
-st.session_state.setdefault("research_page", RESEARCH[0])
+if st.session_state.get("nav") in OLD_NAV:
+    st.session_state["nav"] = OLD_NAV[st.session_state["nav"]]
+# 지금 화면을 한 번 더 눌러 '선택 안 함'이 되면 보던 화면 그대로
+if st.session_state.get("nav") not in NAV:
+    st.session_state["nav"] = st.session_state.get("_last_nav", NAV[0])
+if st.session_state.get("research_page") not in RESEARCH:
+    st.session_state["research_page"] = st.session_state.get("_last_research", RESEARCH[0])
+
+with st.container(key="appbar"):
+    st.markdown(app_bar_html(), unsafe_allow_html=True)
+    with st.popover("설정"):
+        st.segmented_control("등락 색", ["kr", "us"], key="ui_colors",
+                             format_func=lambda v: {"kr": "한국식 · 상승 빨강", "us": "미국식 · 상승 초록"}[v])
+        st.segmented_control("화면", ["dark", "light"], key="ui_mode", format_func=lambda v: {"dark": "다크", "light": "라이트"}[v])
+        st.caption("바꾸면 바로 적용돼요.")
 with st.container(key="navbar"):
-    st.markdown(rail_brand(), unsafe_allow_html=True)               # 데스크톱 왼쪽 메뉴의 로고 (폰에서는 숨김)
+    st.markdown(rail_brand(), unsafe_allow_html=True)               # 컴퓨터 왼쪽 메뉴의 로고 (폰에서는 숨김)
     page = st.segmented_control("메뉴", NAV, key="nav", label_visibility="collapsed") or NAV[0]
+    st.session_state["_last_nav"] = page
     st.markdown(rail_foot(), unsafe_allow_html=True)
 
 
@@ -128,7 +155,7 @@ def _guard(render, *args, what="화면"):
         render(*args)
     except Exception:
         log_error(traceback.format_exc())
-        error_state(f"{what}을 그리는 중 문제가 생겼어요", "잠시 후 다시 시도해 주세요. 계속되면 '앱 점검'을 눌러 보세요.")
+        error_state(f"{what}을 그리는 중 문제가 생겼어요", "잠시 후 다시 시도해 주세요. 계속되면 분석 > 앱 점검을 눌러 보세요.")
 
 
 def _run_backtest(settings):
@@ -168,6 +195,7 @@ def render_backtest(settings, run_clicked):
 def render_research():
     """투자 연구: 시험 조건(접는 상자) + 백테스트 · 전략 실험실 · 최적화 · 리스크"""
     sub = st.segmented_control("연구 메뉴", RESEARCH, key="research_page", label_visibility="collapsed") or RESEARCH[0]
+    st.session_state["_last_research"] = sub
     tab_intro({"백테스트": "backtest", "전략 실험실": "lab", "최적화": "optimization", "리스크": "risk",
                "앱 점검": "selfcheck"}[sub])
     if sub == "앱 점검":                                   # 앱 점검은 시험 조건이 필요 없음
@@ -179,8 +207,9 @@ def render_research():
     # 시험 조건 요약 (상자를 열지 않아도 지금 무엇으로 시험하는지 보이게)
     ss = st.session_state
     target = ss.get("us_ticker") if ss.get("market", "US") == "US" else ss.get("kr_query")
-    summary = f"{target or '종목 미선택'} · {ss.get('start_date', '')} ~ {ss.get('end_date', '')}"
-    box = st.expander(f"시험 조건  ·  {summary}", expanded=st.session_state.get("result") is None and sub == "백테스트")
+    summary = (f"{target} · {ss.get('start_date')} ~ {ss.get('end_date')}" if target and ss.get("start_date")
+               else "종목 · 기간 · 전략 정하기")
+    box = st.expander(f"시험 조건 · {summary}", expanded=st.session_state.get("result") is None and sub == "백테스트")
     settings, _ = render_sidebar(container=box, show_run=False)
 
     if sub == "백테스트":
@@ -196,9 +225,11 @@ def render_research():
 
 if page == "홈":
     _guard(render_home, what="홈 화면")
-elif page == "종목":
+elif page == "관심":
+    _guard(render_watch, what="관심 종목 화면")
+elif page == "발견":
     _guard(render_stock, what="종목 화면")
-elif page == "포트폴리오":
-    _guard(render_portfolio, what="포트폴리오 화면")
+elif page == "내 자산":
+    _guard(render_portfolio, what="내 자산 화면")
 else:
-    _guard(render_research, what="투자 연구 화면")
+    _guard(render_research, what="분석 화면")

@@ -62,7 +62,7 @@ def run_case(title, func):
 at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=180)
 
 
-def go(sub=None, page="투자 연구"):
+def go(sub=None, page="분석"):
     """아래 메뉴로 화면 이동 (투자 연구면 그 안의 백테스트 · 전략 실험실 · 최적화 · 리스크까지)"""
     at.segmented_control(key="nav").set_value(page)
     at.run()
@@ -76,7 +76,7 @@ def case_first_screen():
     at.run()
     issues = problems(at)
     log(f"  홈 화면 문제: {issues or '없음'}")
-    go(page="종목")
+    go(page="발견")
     stock_issues = problems(at)
     log(f"  종목 화면 문제: {stock_issues or '없음'}")
     go("백테스트")
@@ -321,7 +321,7 @@ def case_lab_tab():
 
 def case_portfolio():
     """포트폴리오: 예시 구성으로 위험 분석 실행 → VaR · ES 가 나오는지"""
-    go(page="포트폴리오")
+    go(page="내 자산")
     at.button(key="pf_run").click()
     at.run()
     out = at.session_state["pf_result"][0] if "pf_result" in at.session_state else None

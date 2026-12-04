@@ -82,20 +82,24 @@ if (typeof module !== "undefined") {            // node 로 테스트할 때만 
 // ---------------------------------------------------------------------------
 if (typeof window !== "undefined") (function () {
   // 색: 파이썬(ui/theme.py)이 보내 주는 theme 값을 쓰고, 없으면 아래 기본값 (둘은 같은 색)
-  let TH = { bg: "#131D2D", text: "#A0AEC0", grid: "#172133", line: "#1F2B40", up: "#36B98A", down: "#E16D79",
-             accent: "#638BFF", strong: "#F4F6FA", ma: { 5: "#D9A441", 20: "#50B8D4", 60: "#B38CFF", 120: "#8A97AB" } };
+  let TH = { bg: "#17181B", bg2: "#202226", text: "#8B8F98", grid: "#2A2C31", line: "#2A2C31", up: "#EF5B5F", down: "#5B8DEF",
+             accent: "#8B7CFF", strong: "#ECEDEF", ma: { 5: "#E0A93B", 20: "#4FB6C9", 60: "#C27BD6", 120: "#8B8F98" } };
   let UP = TH.up, DOWN = TH.down, MA_COLORS = TH.ma;
   function useTheme(t) {
     if (!t) return;
     TH = Object.assign({}, TH, t);
     UP = TH.up; DOWN = TH.down; MA_COLORS = TH.ma || MA_COLORS;
+    // 화면 색(CSS 변수)도 앱 설정(다크/라이트 · 등락 색)에 맞춤
+    const root = document.documentElement.style;
+    [["--bg", TH.bg], ["--bg2", TH.bg2], ["--text", TH.strong], ["--sub", TH.text], ["--faint", TH.text], ["--line", TH.line],
+     ["--line2", TH.line], ["--up", TH.up], ["--down", TH.down], ["--accent", TH.accent]].forEach(([k, v]) => { if (v) root.setProperty(k, v); });
   }
   function rgba(hex, a) {
     const n = parseInt(hex.replace("#", ""), 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
   }
   const HELP = [
-    ["캔들 · 라인 · 영역", "차트 모양이에요. 캔들(봉)은 한 칸마다 시가·고가·저가·종가를 보여 주고, 초록 봉은 올랐을 때, 빨간 봉은 내렸을 때예요."],
+    ["캔들 · 라인 · 영역", "차트 모양이에요. 캔들(봉)은 한 칸마다 시가·고가·저가·종가를 보여 주고, 봉 색은 앱 설정의 등락 색을 따라요 (한국식: 상승 빨강 · 하락 파랑)."],
     ["5 · 20 · 60 · 120 (이동평균선)", "최근 N개 봉 종가의 평균선이에요. 짧은 선이 긴 선을 위로 뚫으면 '골든크로스'(상승 신호), 아래로 뚫으면 '데드크로스'라고 불러요."],
     ["볼린저", "20개 봉 평균 ± 2 표준편차의 띠예요. 가격이 띠 위쪽에 닿으면 과열, 아래쪽에 닿으면 과매도로 보는 경우가 많아요."],
     ["RSI", "0~100 사이 힘의 세기예요. 70 이상은 많이 올라서 과열(과매수), 30 이하는 많이 내려서 과매도로 봐요."],
@@ -193,7 +197,7 @@ if (typeof window !== "undefined") (function () {
 
   // --- 차트 만들기 ---
   function chartHeight() {
-    const base = window.innerWidth < 500 ? 340 : 440;
+    const base = window.innerWidth < 500 ? 360 : 440;   // 핸드폰 화면 높이의 40% 이상
     return base + (S.ui.rsi ? 110 : 0) + (S.ui.macd ? 110 : 0);
   }
 
@@ -204,7 +208,7 @@ if (typeof window !== "undefined") (function () {
       autoSize: false,
       width: $("chart").clientWidth || window.innerWidth,
       layout: {
-        background: { type: "solid", color: TH.bg }, textColor: TH.text, fontSize: 11,
+        background: { type: "solid", color: TH.bg }, textColor: TH.text, fontSize: 12,
         fontFamily: TH.font || "'Inter Variable', Inter, 'Pretendard Variable', Pretendard, -apple-system, sans-serif",
         attributionLogo: true,                                   // 무료 사용 조건: TradingView 출처 표시
         panes: { separatorColor: TH.line, separatorHoverColor: rgba(TH.accent, 0.25), enableResize: true },
@@ -215,8 +219,8 @@ if (typeof window !== "undefined") (function () {
         vertLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line },
         horzLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line },
       },
-      rightPriceScale: { borderVisible: true, borderColor: TH.line, scaleMargins: { top: 0.12, bottom: 0.08 } },
-      timeScale: { borderVisible: true, borderColor: TH.line, rightOffset: 4, timeVisible: !!S.meta.intraday, secondsVisible: false },
+      rightPriceScale: { borderVisible: false, borderColor: TH.line, scaleMargins: { top: 0.12, bottom: 0.08 } },
+      timeScale: { borderVisible: false, borderColor: TH.line, rightOffset: 4, timeVisible: !!S.meta.intraday, secondsVisible: false },
       handleScroll: { vertTouchDrag: false },                    // 폰에서 위아래로 쓸면 페이지가 스크롤되게
       localization: { locale: "ko-KR", priceFormatter: fmtPrice, timeFormatter: fmtTime },
     });

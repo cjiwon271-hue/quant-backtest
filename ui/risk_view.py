@@ -1,8 +1,8 @@
 """
-ui/risk_view.py : '⚠️ 리스크' 탭 화면
+ui/risk_view.py : '리스크' 탭 화면
 ==========================================================================
 분석 방법 2가지
-  ① 위험 지표 · 몬테카를로 : 사이드바 백테스트 결과의 VaR/CVaR, 롤링 샤프·변동성, 1년 뒤 시나리오
+  ① 위험 지표 · 몬테카를로 : '시험 조건' 백테스트 결과의 VaR/CVaR, 롤링 샤프·변동성, 1년 뒤 시나리오
                              (+ 변동성 타겟팅을 켜면 원래 전략과 나란히 비교)
   ② 한·미 포트폴리오 상관관계 : 나스닥 종목 + 코스피 종목을 섞었을 때 원화 기준으로 얼마나 같이 움직이나
 """
@@ -22,9 +22,9 @@ from ui import charts
 
 MODES = ["① 위험 지표 · 몬테카를로", "② 한·미 포트폴리오 상관관계"]
 GUIDES = {
-    MODES[0]: "📉 **VaR 95%** = 100일 중 95일은 이보다 덜 잃는 하루 손실선, **CVaR** = 나머지 최악의 5일 평균 손실. "
+    MODES[0]: "**VaR 95%** = 100일 중 95일은 이보다 덜 잃는 하루 손실선, **CVaR** = 나머지 최악의 5일 평균 손실. "
               "몬테카를로는 과거 수익률을 섞어 만든 '가능한 미래' 1000개예요 (예측이 아니라 범위 감각).",
-    MODES[1]: "🔗 상관계수가 **낮을수록(0 근처·파랑)** 섞었을 때 위험이 줄어요. 미국 주식은 **원화 환산** 시 "
+    MODES[1]: "상관계수가 **낮을수록(0 근처·파랑)** 섞었을 때 위험이 줄어요. 미국 주식은 **원화 환산** 시 "
               "환율 효과가 더해져 한국 주식과의 상관이 달라질 수 있어요.",
 }
 
@@ -60,9 +60,9 @@ def _run(state_key, error_key, func, *args):
 # ① 위험 지표 · 몬테카를로
 # ---------------------------------------------------------------------------
 def _render_risk(settings: BacktestSettings | None):
-    st.markdown("사이드바의 **종목 · 기간 · 전략 · 거래비용 · 통화** 설정으로 백테스트한 결과의 위험을 분석해요.")
+    st.markdown("'시험 조건'의 **종목 · 기간 · 전략 · 거래비용 · 통화** 설정으로 백테스트한 결과의 위험을 분석해요.")
     with st.container(border=True):
-        st.markdown("**⚖️ 변동성 타겟팅** — 시장이 출렁일 땐 비중을 줄이고 잔잔할 땐 늘려, 위험을 목표 수준에 맞춰요.")
+        st.markdown("**변동성 타겟팅** — 시장이 출렁일 땐 비중을 줄이고 잔잔할 땐 늘려, 위험을 목표 수준에 맞춰요.")
         c1, c2, c3, c4 = st.columns([1.2, 1.4, 1.2, 1.2])
         enabled = c1.checkbox("변동성 타겟팅 사용", key="vt_on", value=False)
         target = c2.slider("목표 변동성 (연)", 5, 30, 10, 1, format="%d%%", key="vt_target", disabled=not enabled)
@@ -78,32 +78,32 @@ def _render_risk(settings: BacktestSettings | None):
     seed = c3.number_input("난수 씨앗", min_value=0, max_value=9999, value=42, step=1, key="mc_seed",
                            help="같은 숫자면 매번 같은 시뮬레이션 결과가 나와요")
     c4.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-    if c4.button("⚠️ 리스크 분석 실행", key="risk_btn", type="primary", width="stretch"):
+    if c4.button("리스크 분석 실행", key="risk_btn", type="primary", width="stretch"):
         if settings is None:
-            st.session_state["risk_error"] = "사이드바에서 종목을 먼저 입력해 주세요."
+            st.session_state["risk_error"] = "'시험 조건'에서 종목을 먼저 입력해 주세요."
         else:
             vol = VolTargetConfig(enabled=enabled, target=target / 100, lookback=lookback, max_weight=max_weight)
             _run("risk_result", "risk_error", run_risk, settings, vol, window, 1000, block, int(seed))
 
     if "risk_error" in st.session_state:
-        st.error(f"😥 {st.session_state['risk_error']}")
+        st.error(f"{st.session_state['risk_error']}")
         return
     r: RiskOutput | None = st.session_state.get("risk_result")
     if r is None:
-        st.info("👆 **⚠️ 리스크 분석 실행**을 누르면 결과가 나와요.")
+        st.info("**리스크 분석 실행**을 누르면 결과가 나와요.")
         return
     current_vol = VolTargetConfig(enabled=enabled, target=target / 100, lookback=lookback, max_weight=max_weight)
     if settings is not None and (settings != r.settings or current_vol != r.vol_config or window != r.window):
-        st.info("🔄 설정이 바뀌었어요. **⚠️ 리스크 분석 실행**을 다시 누르면 새 결과가 나와요.")
+        st.info("설정이 바뀌었어요. **리스크 분석 실행**을 다시 누르면 새 결과가 나와요.")
     for message in r.warnings:
-        st.warning(message, icon="⚠️")
+        st.warning(message)
 
     names = [res.name for res in r.results]
     strat, bh = names[0], names[-1]
     symbol = config.CURRENCY_SYMBOLS[r.currency]
 
     # --- 카드 ---
-    st.markdown("#### 📉 하루 최대 손실 추정 (95%)")
+    st.markdown("#### 하루 최대 손실 추정 (95%)")
     focus = names[1] if r.vol_config.enabled else strat
     t = r.table
     c1, c2, c3, c4 = st.columns(4)
@@ -132,11 +132,11 @@ def _render_risk(settings: BacktestSettings | None):
     st.dataframe(view, width="stretch")
     hist_vs_normal = t.loc["VaR 95% (하루)", strat] - t.loc["정규분포 가정 VaR", strat]
     if math.isfinite(hist_vs_normal) and hist_vs_normal > 0:
-        st.caption("📌 실제(역사적) VaR 이 정규분포 가정 VaR 보다 커요 → 극단적인 손실이 '종 모양' 가정보다 자주 났다는 뜻 (두꺼운 꼬리).")
+        st.caption("실제(역사적) VaR 이 정규분포 가정 VaR 보다 커요 → 극단적인 손실이 '종 모양' 가정보다 자주 났다는 뜻 (두꺼운 꼬리).")
 
     # --- 변동성 타겟팅 비중 ---
     if r.vol_config.enabled and r.weights is not None:
-        st.markdown("#### ⚖️ 변동성 타겟팅 비중")
+        st.markdown("#### 변동성 타겟팅 비중")
         st.caption(
             f"목표 {r.vol_config.target:.0%} ÷ 최근 {r.vol_config.lookback}거래일 변동성 = 비중 (최대 {r.vol_config.max_weight:.0%}, "
             "10% 단위). 비중은 **어제까지의 데이터**로 정해 오늘 적용해요. 전략이 현금일 땐 비중과 상관없이 0이라 "
@@ -146,7 +146,7 @@ def _render_risk(settings: BacktestSettings | None):
         st.line_chart(weight_view * 100, height=220, y_label="비중 (%)")
 
     # --- 롤링 ---
-    st.markdown(f"#### 🔄 롤링 지표 (최근 {r.window}거래일씩)")
+    st.markdown(f"#### 롤링 지표 (최근 {r.window}거래일씩)")
     left, right = st.columns(2)
     left.plotly_chart(charts.rolling_chart(r.rolling, "샤프지수", "롤링 샤프지수", hline=1.0, hline_text="1.0 (양호 기준)"),
                       width="stretch")
@@ -157,17 +157,17 @@ def _render_risk(settings: BacktestSettings | None):
 
     # --- 몬테카를로 ---
     mc = r.mc
-    st.markdown(f"#### 🎲 몬테카를로 시뮬레이션 — 향후 1년 ({mc['n_sims']:,}회)")
+    st.markdown(f"#### 몬테카를로 시뮬레이션 — 향후 1년 ({mc['n_sims']:,}회)")
     st.caption(f"대상: **{r.mc_target}**. 과거 일별 수익률을 "
                + ("하루씩 무작위로" if mc["block"] == 1 else f"{mc['block']}일 묶음으로")
                + " 다시 뽑아 앞으로 252거래일을 상상했어요. 과거와 비슷한 시장이 이어진다는 가정이라 '예측'이 아니라 '가능한 범위'예요.")
     sc = mc["scenarios"]
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("😰 최악 시나리오 (하위 5%)", _pct(sc["최악 (하위 5%)"], True), border=True,
+    c1.metric("최악 시나리오 (하위 5%)", _pct(sc["최악 (하위 5%)"], True), border=True,
               help=f"{symbol}{r.capital:,.0f} → {symbol}{r.capital * (1 + sc['최악 (하위 5%)']):,.0f}")
-    c2.metric("😐 중간 시나리오 (50%)", _pct(sc["중간 (50%)"], True), border=True,
+    c2.metric("중간 시나리오 (50%)", _pct(sc["중간 (50%)"], True), border=True,
               help=f"{symbol}{r.capital:,.0f} → {symbol}{r.capital * (1 + sc['중간 (50%)']):,.0f}")
-    c3.metric("😄 최선 시나리오 (상위 5%)", _pct(sc["최선 (상위 5%)"], True), border=True,
+    c3.metric("최선 시나리오 (상위 5%)", _pct(sc["최선 (상위 5%)"], True), border=True,
               help=f"{symbol}{r.capital:,.0f} → {symbol}{r.capital * (1 + sc['최선 (상위 5%)']):,.0f}")
     c4.metric("1년 뒤 손실 확률", f"{mc['prob_loss']:.0%}", border=True,
               help=f"최대 낙폭 중간값 {_pct(mc['mdd_median'], True)}, 나쁜 쪽 5% {_pct(mc['mdd_worst5'], True)}")
@@ -183,7 +183,7 @@ def _render_risk(settings: BacktestSettings | None):
 # ---------------------------------------------------------------------------
 def _render_correlation(settings: BacktestSettings | None):
     st.markdown("나스닥(미국) 종목과 코스피(한국) 종목을 섞은 포트폴리오에서 종목들이 **얼마나 같이 움직이는지** 원화 기준으로 봐요. "
-                "기간은 사이드바의 시작일 · 종료일을 써요.")
+                "기간은 '시험 조건'의 시작일 · 종료일을 써요.")
     c1, c2 = st.columns(2)
     us_text = c1.text_input("미국 종목 (티커, 쉼표로 구분)", value="AAPL, MSFT, NVDA", key="corr_us")
     kr_text = c2.text_input("한국 종목 (이름 또는 코드, 쉼표로 구분)", value="삼성전자, SK하이닉스, NAVER", key="corr_kr")
@@ -192,23 +192,23 @@ def _render_correlation(settings: BacktestSettings | None):
                     help="한국 장은 오후 3시 30분, 미국 장은 한국 시간 새벽에 끝나요. 이 시차 때문에 일간 수익률은 "
                          "상관관계가 실제보다 낮게 나오기 쉬워서 주간을 기본으로 해요.")
     c3.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-    if c3.button("🔗 상관관계 분석", key="corr_btn", type="primary", width="stretch"):
+    if c3.button("상관관계 분석", key="corr_btn", type="primary", width="stretch"):
         if settings is None:
-            st.session_state["corr_error"] = "사이드바의 기간 설정을 먼저 확인해 주세요."
+            st.session_state["corr_error"] = "'시험 조건'의 기간 설정을 먼저 확인해 주세요."
         else:
             _run("corr_result", "corr_error", run_portfolio_correlation,
                  us_text.split(","), kr_text.split(","), settings.start, settings.end, freq)
 
     if "corr_error" in st.session_state:
-        st.error(f"😥 {st.session_state['corr_error']}")
+        st.error(f"{st.session_state['corr_error']}")
         return
     c: CorrelationOutput | None = st.session_state.get("corr_result")
     if c is None:
-        st.info("👆 **🔗 상관관계 분석**을 누르면 결과가 나와요.")
+        st.info("**상관관계 분석**을 누르면 결과가 나와요.")
         return
     for message in c.warnings:
-        st.warning(f"불러오지 못한 종목 → {message}", icon="⚠️")
-    st.caption(f"📅 {c.period[0].date()} ~ {c.period[1].date()}  |  {c.freq} 수익률 {c.n_obs}개  |  💱 미국 종목은 원/달러 환율로 원화 환산")
+        st.warning(f"불러오지 못한 종목 → {message}")
+    st.caption(f"{c.period[0].date()} ~ {c.period[1].date()}  |  {c.freq} 수익률 {c.n_obs}개  |  미국 종목은 원/달러 환율로 원화 환산")
 
     s = c.stats
     c1, c2, c3, c4 = st.columns(4)
@@ -243,7 +243,7 @@ def _render_correlation(settings: BacktestSettings | None):
 def render_risk_tab(settings: BacktestSettings | None):
     mode = st.radio("리스크 분석 방법", MODES, key="risk_mode", horizontal=True, label_visibility="collapsed")
     st.caption(GUIDES[mode])
-    with st.expander("📖 결과 해석 방법 자세히 보기"):
+    with st.expander("결과 해석 방법 자세히 보기"):
         st.markdown(
             """
             - **VaR 95%** : 하루 손실이 이 값을 넘는 날은 100일 중 5일 정도. 위험의 '평소 크기'.

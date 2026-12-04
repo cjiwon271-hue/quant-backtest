@@ -81,10 +81,21 @@ if (typeof module !== "undefined") {            // node 로 테스트할 때만 
 // 아래부터는 브라우저(앱 화면)에서만 실행
 // ---------------------------------------------------------------------------
 if (typeof window !== "undefined") (function () {
-  const UP = "#F04452", DOWN = "#3182F6";
-  const MA_COLORS = { 5: "#F59E0B", 20: "#10B981", 60: "#8B5CF6", 120: "#6B7280" };
+  // 색: 파이썬(ui/theme.py)이 보내 주는 theme 값을 쓰고, 없으면 아래 기본값 (둘은 같은 색)
+  let TH = { bg: "#141E30", text: "#929FB2", grid: "#1B2740", line: "#223049", up: "#39B98A", down: "#E36D75",
+             accent: "#628CFF", strong: "#F5F7FA", ma: { 5: "#D9A441", 20: "#4FC1D6", 60: "#B38CFF", 120: "#8A97AB" } };
+  let UP = TH.up, DOWN = TH.down, MA_COLORS = TH.ma;
+  function useTheme(t) {
+    if (!t) return;
+    TH = Object.assign({}, TH, t);
+    UP = TH.up; DOWN = TH.down; MA_COLORS = TH.ma || MA_COLORS;
+  }
+  function rgba(hex, a) {
+    const n = parseInt(hex.replace("#", ""), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
   const HELP = [
-    ["캔들 · 라인 · 영역", "차트 모양이에요. 캔들(봉)은 한 칸마다 시가·고가·저가·종가를 보여 주고, 빨간 봉은 올랐을 때, 파란 봉은 내렸을 때예요."],
+    ["캔들 · 라인 · 영역", "차트 모양이에요. 캔들(봉)은 한 칸마다 시가·고가·저가·종가를 보여 주고, 초록 봉은 올랐을 때, 빨간 봉은 내렸을 때예요."],
     ["5 · 20 · 60 · 120 (이동평균선)", "최근 N개 봉 종가의 평균선이에요. 짧은 선이 긴 선을 위로 뚫으면 '골든크로스'(상승 신호), 아래로 뚫으면 '데드크로스'라고 불러요."],
     ["볼린저", "20개 봉 평균 ± 2 표준편차의 띠예요. 가격이 띠 위쪽에 닿으면 과열, 아래쪽에 닿으면 과매도로 보는 경우가 많아요."],
     ["RSI", "0~100 사이 힘의 세기예요. 70 이상은 많이 올라서 과열(과매수), 30 이하는 많이 내려서 과매도로 봐요."],
@@ -92,7 +103,7 @@ if (typeof window !== "undefined") (function () {
     ["거래량", "그 봉 동안 거래된 주식(코인) 수예요. 가격이 움직일 때 거래량이 크면 그 움직임을 더 믿을 만하다고 봐요."],
     ["⤢ 맞춤", "확대·이동한 차트를 전체가 보이게 되돌려요."],
     ["조작법", "손가락(마우스)으로 좌우로 끌면 과거로 이동, 두 손가락 벌리기(휠)로 확대, 누르고 있으면 십자선으로 그 시점의 값이 왼쪽 위에 보여요. 화면을 위아래로 쓸면 페이지가 스크롤돼요."],
-    ["실시간 · 지연", "초록 '실시간'은 체결될 때마다 바로 움직이는 시세(코인), 회색 '지연'은 무료 데이터라 몇 분 늦은 시세(주식)예요."],
+    ["실시간 · 지연", "'실시간' 표시는 체결될 때마다 바로 움직이는 시세(코인), '지연' 표시는 무료 데이터라 몇 분 늦은 시세(주식)예요."],
   ];
 
   const S = {
@@ -177,7 +188,7 @@ if (typeof window !== "undefined") (function () {
 
   function drawHelp() {
     $("help").innerHTML = HELP.map(([k, v]) => `<div class="item"><b>${k}</b> — ${v}</div>`).join("") +
-      `<div class="item" style="color:#8B95A1">차트 엔진: TradingView Lightweight Charts™ (무료 오픈소스)</div>`;
+      `<div class="item">차트 엔진: TradingView Lightweight Charts™ (무료 오픈소스)</div>`;
   }
 
   // --- 차트 만들기 ---
@@ -193,15 +204,19 @@ if (typeof window !== "undefined") (function () {
       autoSize: false,
       width: $("chart").clientWidth || window.innerWidth,
       layout: {
-        background: { type: "solid", color: "#FFFFFF" }, textColor: "#6B7684", fontSize: 11,
+        background: { type: "solid", color: TH.bg }, textColor: TH.text, fontSize: 11,
         fontFamily: "'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif",
         attributionLogo: true,                                   // 무료 사용 조건: TradingView 출처 표시
-        panes: { separatorColor: "#E5E8EB", separatorHoverColor: "rgba(49,130,246,0.15)", enableResize: true },
+        panes: { separatorColor: TH.line, separatorHoverColor: rgba(TH.accent, 0.25), enableResize: true },
       },
-      grid: { vertLines: { color: "#F4F5F7" }, horzLines: { color: "#F4F5F7" } },
-      crosshair: { mode: L.CrosshairMode ? L.CrosshairMode.Normal : 0 },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
-      timeScale: { borderVisible: false, rightOffset: 4, timeVisible: !!S.meta.intraday, secondsVisible: false },
+      grid: { vertLines: { visible: false }, horzLines: { color: TH.grid } },      // 세로 격자 없음, 가로만 옅게
+      crosshair: {
+        mode: L.CrosshairMode ? L.CrosshairMode.Normal : 0,
+        vertLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line },
+        horzLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line },
+      },
+      rightPriceScale: { borderVisible: true, borderColor: TH.line, scaleMargins: { top: 0.12, bottom: 0.08 } },
+      timeScale: { borderVisible: true, borderColor: TH.line, rightOffset: 4, timeVisible: !!S.meta.intraday, secondsVisible: false },
       handleScroll: { vertTouchDrag: false },                    // 폰에서 위아래로 쓸면 페이지가 스크롤되게
       localization: { locale: "ko-KR", priceFormatter: fmtPrice, timeFormatter: fmtTime },
     });
@@ -234,10 +249,10 @@ if (typeof window !== "undefined") (function () {
         upColor: UP, downColor: DOWN, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN, priceFormat,
       });
     } else if (u.type === "line") {
-      S.series.main = S.chart.addSeries(L.LineSeries, { color: "#191F28", lineWidth: 2, priceFormat });
+      S.series.main = S.chart.addSeries(L.LineSeries, { color: TH.accent, lineWidth: 2, priceFormat });
     } else {
       S.series.main = S.chart.addSeries(L.AreaSeries, {
-        lineColor: "#3182F6", topColor: "rgba(49,130,246,0.28)", bottomColor: "rgba(49,130,246,0.02)", lineWidth: 2, priceFormat,
+        lineColor: TH.accent, topColor: rgba(TH.accent, 0.22), bottomColor: rgba(TH.accent, 0.0), lineWidth: 2, priceFormat,
       });
     }
     if (u.vol) {
@@ -247,21 +262,21 @@ if (typeof window !== "undefined") (function () {
     }
     for (const n of u.mas) S.series["ma" + n] = S.chart.addSeries(L.LineSeries, lineOpts(MA_COLORS[n] || "#999", 1.3));
     if (u.bb) {
-      S.series.bbU = S.chart.addSeries(L.LineSeries, lineOpts("#A78BFA", 1, { lineStyle: 2 }));
-      S.series.bbM = S.chart.addSeries(L.LineSeries, lineOpts("#C4B5FD", 1));
-      S.series.bbL = S.chart.addSeries(L.LineSeries, lineOpts("#A78BFA", 1, { lineStyle: 2 }));
+      S.series.bbU = S.chart.addSeries(L.LineSeries, lineOpts(rgba(TH.text, 0.7), 1, { lineStyle: 2 }));
+      S.series.bbM = S.chart.addSeries(L.LineSeries, lineOpts(rgba(TH.text, 0.45), 1));
+      S.series.bbL = S.chart.addSeries(L.LineSeries, lineOpts(rgba(TH.text, 0.7), 1, { lineStyle: 2 }));
     }
     let pane = 1;
     if (u.rsi) {
-      S.series.rsi = S.chart.addSeries(L.LineSeries, lineOpts("#8B5CF6", 1.4, { lastValueVisible: true, priceFormat: { type: "price", precision: 1, minMove: 0.1 } }), pane);
-      for (const lv of [70, 30]) S.series.rsi.createPriceLine({ price: lv, color: "#D0D7DE", lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+      S.series.rsi = S.chart.addSeries(L.LineSeries, lineOpts(TH.accent, 1.4, { lastValueVisible: true, priceFormat: { type: "price", precision: 1, minMove: 0.1 } }), pane);
+      for (const lv of [70, 30]) S.series.rsi.createPriceLine({ price: lv, color: TH.line, lineWidth: 1, lineStyle: 2, axisLabelVisible: true });
       S.rsiPane = pane++;
     }
     if (u.macd) {
       const pf = { type: "price", precision: 2, minMove: 0.01 };
       S.series.macdH = S.chart.addSeries(L.HistogramSeries, { priceFormat: pf, priceLineVisible: false, lastValueVisible: false }, pane);
-      S.series.macd = S.chart.addSeries(L.LineSeries, lineOpts("#3182F6", 1.2, { priceFormat: pf }), pane);
-      S.series.macdS = S.chart.addSeries(L.LineSeries, lineOpts("#F59E0B", 1.2, { priceFormat: pf }), pane);
+      S.series.macd = S.chart.addSeries(L.LineSeries, lineOpts(TH.accent, 1.2, { priceFormat: pf }), pane);
+      S.series.macdS = S.chart.addSeries(L.LineSeries, lineOpts(MA_COLORS[5] || "#D9A441", 1.2, { priceFormat: pf }), pane);
       S.macdPane = pane++;
     }
     // 아래쪽 지표 칸은 가격 칸보다 작게 (가격 3 : 지표 1)
@@ -287,7 +302,7 @@ if (typeof window !== "undefined") (function () {
     return S.ui.type === "candle" ? { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close } : { time: b.time, value: b.close };
   }
   function volPoint(b) {
-    return { time: b.time, value: b.volume, color: b.close >= b.open ? "rgba(240,68,82,0.45)" : "rgba(49,130,246,0.45)" };
+    return { time: b.time, value: b.volume, color: b.close >= b.open ? rgba(UP, 0.4) : rgba(DOWN, 0.4) };
   }
   function indicatorArrays() {
     const c = S.bars.map((b) => b.close), out = {};
@@ -303,7 +318,7 @@ if (typeof window !== "undefined") (function () {
     return pts;
   }
   function histColor(v, i) {
-    return { time: S.bars[i].time, value: v, color: v >= 0 ? "rgba(240,68,82,0.45)" : "rgba(49,130,246,0.45)" };
+    return { time: S.bars[i].time, value: v, color: v >= 0 ? rgba(UP, 0.5) : rgba(DOWN, 0.5) };
   }
 
   // 전체 데이터를 한 번에 넣기 (새로 만들 때)
@@ -338,7 +353,7 @@ if (typeof window !== "undefined") (function () {
   function drawPrevClose() {
     if (!S.series.main) return;
     if (S.prevClose) {
-      S.priceLine = S.series.main.createPriceLine({ price: S.prevClose, color: "#8B95A1", lineWidth: 1, lineStyle: 2,
+      S.priceLine = S.series.main.createPriceLine({ price: S.prevClose, color: rgba(TH.text, 0.7), lineWidth: 1, lineStyle: 2,
         axisLabelVisible: true, title: "전일" });
     }
   }
@@ -354,13 +369,13 @@ if (typeof window !== "undefined") (function () {
     }
     const b = S.bars[idx], prev = idx > 0 ? S.bars[idx - 1].close : b.open;
     const ch = b.close - prev, pct = prev ? (ch / prev) * 100 : 0;
-    const col = ch > 0 ? UP : ch < 0 ? DOWN : "#6B7684";
+    const col = ch > 0 ? UP : ch < 0 ? DOWN : TH.text;
     const badge = S.live ? `<span id="badge" class="live"><span class="dot"></span>실시간</span>`
                          : `<span id="badge" class="delay"><span class="dot"></span>${S.meta.delayLabel || "지연"}</span>`;
     const ind = indicatorArrays();
     const indText = S.ui.mas.map((n) => ind["ma" + n] && ind["ma" + n][idx] !== null
       ? `<span style="color:${MA_COLORS[n]}">MA${n} ${fmtPrice(ind["ma" + n][idx])}</span>` : "").join("") +
-      (S.ui.rsi && ind.rsi[idx] !== null ? `<span style="color:#8B5CF6">RSI ${ind.rsi[idx].toFixed(1)}</span>` : "");
+      (S.ui.rsi && ind.rsi[idx] !== null ? `<span style="color:${TH.accent}">RSI ${ind.rsi[idx].toFixed(1)}</span>` : "");
     $("legend").innerHTML =
       `<div class="row1">${S.meta.title || ""} <span style="color:${col}">${fmtPrice(b.close)} ${ch >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>${badge}</div>` +
       `<div class="ohlc"><span><span class="k">시</span>${fmtPrice(b.open)}</span><span><span class="k">고</span>${fmtPrice(b.high)}</span>` +
@@ -419,6 +434,7 @@ if (typeof window !== "undefined") (function () {
   function onRender(args) {
     const d = args.data || {};
     S.meta = d;
+    useTheme(d.theme);
     if (!S.ui) S.ui = Object.assign({ type: "candle", mas: [5, 20], bb: false, vol: true, rsi: false, macd: false }, d.ui || {});
     const bars = (d.candles || []).map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] || 0 }));
     $("msg").style.display = bars.length ? "none" : "block";

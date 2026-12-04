@@ -62,13 +62,27 @@ def run_case(title, func):
 at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=180)
 
 
+def go(sub=None, page="투자 연구"):
+    """아래 메뉴로 화면 이동 (투자 연구면 그 안의 백테스트 · 전략 실험실 · 최적화 · 리스크까지)"""
+    at.segmented_control(key="nav").set_value(page)
+    at.run()
+    if sub:
+        at.segmented_control(key="research_page").set_value(sub)
+        at.run()
+
+
 def case_first_screen():
-    """앱 첫 화면이 오류 없이 뜨는지"""
+    """홈 · 종목 · 투자 연구 화면이 모두 오류 없이 뜨는지"""
     at.run()
     issues = problems(at)
-    log(f"  첫 화면 제목: {at.title[0].value if at.title else '-'}")
-    log(f"  문제: {issues or '없음'}")
-    return not issues
+    log(f"  홈 화면 문제: {issues or '없음'}")
+    go(page="종목")
+    stock_issues = problems(at)
+    log(f"  종목 화면 문제: {stock_issues or '없음'}")
+    go("백테스트")
+    research_issues = problems(at)
+    log(f"  투자 연구 화면 문제: {research_issues or '없음'}")
+    return not issues and not stock_issues and not research_issues
 
 
 def set_period(start=date(2020, 1, 1), end=date(2024, 12, 31)):
@@ -90,6 +104,7 @@ def run_and_check(expect_cards=4):
 
 def case_aapl():
     """미국 AAPL 로 백테스트"""
+    go("백테스트")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -103,6 +118,7 @@ def case_aapl():
 
 def case_samsung():
     """한국 삼성전자 검색 → 백테스트 (통화 · 거래비용 자동 변경 확인)"""
+    go("백테스트")
     at.radio(key="market").set_value("KR")
     at.run()                                   # 시장 변경 → 통화·비용·벤치마크 자동 변경
     at.text_input(key="kr_query").input("삼성전자")
@@ -119,6 +135,7 @@ def case_samsung():
 
 def case_other_strategies():
     """모멘텀 · RSI 전략으로 바꿔서 실행"""
+    go("백테스트")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -133,6 +150,7 @@ def case_other_strategies():
 
 def case_krw_conversion():
     """미국 주식을 원화 기준으로 환산해 실행"""
+    go("백테스트")
     at.selectbox(key="strategy").set_value("ma_cross")
     at.radio(key="currency").set_value("KRW")
     at.run()
@@ -148,6 +166,7 @@ def case_krw_conversion():
 
 def case_conservative():
     """보수적 체결(하루 늦게) 옵션 실행"""
+    go("백테스트")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -163,6 +182,7 @@ def case_conservative():
 
 def case_validation_tab():
     """최적화 탭 ① 학습/검증 분리를 전략 3종으로 실행"""
+    go("최적화")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -185,6 +205,7 @@ def case_validation_tab():
 
 def case_walk_forward_and_markets():
     """최적화 탭 ② 워크포워드 · ③ 시장 비교 실행"""
+    go("최적화")
     at.selectbox(key="strategy").set_value("ma_cross")
     at.run()
     at.radio(key="opt_mode").set_value("② 워크포워드")
@@ -215,6 +236,7 @@ def case_walk_forward_and_markets():
 
 def case_risk_tab():
     """리스크 탭: 위험 지표 · 몬테카를로 · 변동성 타겟팅 · 상관관계 실행"""
+    go("리스크")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -249,6 +271,7 @@ def case_risk_tab():
 
 def case_lab_tab():
     """전략 실험실: 카드 고르기 · 숫자 조절 · 실행 → 직접 만들기로 옮겨 조건 추가 → 여러 종목 실행"""
+    go("전략 실험실")
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
@@ -298,6 +321,7 @@ def case_lab_tab():
 
 def case_bad_ticker():
     """없는 티커를 넣어도 앱이 멈추지 않고 안내 문구가 나오는지"""
+    go("백테스트")
     at.text_input(key="us_ticker").input("ZZZZZ123")
     at.button(key="run_btn").click()
     at.run()

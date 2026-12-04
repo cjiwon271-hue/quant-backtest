@@ -1,5 +1,5 @@
 """
-ui/validation_view.py : '🔬 과최적화 검증' 탭 화면
+ui/validation_view.py : '과최적화 검증' 탭 화면
 ==========================================================================
 화면 순서
   0. 설명 + 설정 (학습 구간 비율, 최적화 기준 지표) + 실행 버튼
@@ -23,10 +23,10 @@ from strategies import STRATEGIES
 from ui import charts
 
 RISK_STYLE = {      # 위험 등급별 색 아이콘
-    "낮음": "🟢 낮음",
-    "보통": "🟡 보통",
-    "높음": "🔴 높음",
-    "판단 어려움": "⚪ 판단 어려움",
+    "낮음": "낮음",
+    "보통": "보통",
+    "높음": "높음",
+    "판단 어려움": "판단 어려움",
 }
 
 
@@ -119,24 +119,24 @@ def _render_summary(v: ValidationOutput):
 def render_result(v: ValidationOutput):
     s = v.settings
     st.caption(
-        f"📚 학습 구간 {v.train_range[0].date()} ~ {v.train_range[1].date()}  |  "
-        f"🧪 검증 구간 {v.test_range[0].date()} ~ {v.test_range[1].date()}  |  "
-        f"🔢 시험한 조합 {v.n_combos}개  |  🎯 기준 {v.metric_name}  |  💸 거래비용 {s.cost_rate * 100:.2f}%"
+        f"학습 구간 {v.train_range[0].date()} ~ {v.train_range[1].date()}  |  "
+        f"검증 구간 {v.test_range[0].date()} ~ {v.test_range[1].date()}  |  "
+        f"시험한 조합 {v.n_combos}개  |  기준 {v.metric_name}  |  거래비용 {s.cost_rate * 100:.2f}%"
     )
     for message in v.warnings:
-        st.warning(message, icon="⚠️")
+        st.warning(message)
 
     _render_cards(v)
 
-    st.markdown("#### 🗺️ 파라미터 민감도")
-    st.caption("★ = 학습 구간 최고 조합, ○ = 사이드바 현재 설정. 초록이 넓게 퍼져 있을수록 숫자 선택에 덜 민감한 '견고한' 전략이에요. "
+    st.markdown("#### 파라미터 민감도")
+    st.caption("★ = 학습 구간 최고 조합, ○ = 현재 시험 조건. 초록이 넓게 퍼져 있을수록 숫자 선택에 덜 민감한 '견고한' 전략이에요. "
                "빈칸은 불가능한 조합(예: 단기 ≥ 장기)이거나 그 구간에 매매가 한 번도 없어 계산할 수 없는 조합이에요.")
     _render_sensitivity(v)
 
-    st.markdown("#### 📈 학습 구간 → 검증 구간 성과")
+    st.markdown("#### 학습 구간 → 검증 구간 성과")
     st.plotly_chart(charts.split_equity_chart(v.curves, v.split_date), width="stretch")
 
-    st.markdown("#### 📋 구간별 성과 비교")
+    st.markdown("#### 구간별 성과 비교")
     _render_summary(v)
     st.caption("※ 검증 구간 포지션도 그날 이전 데이터로만 계산되며, 최고 조합 선택에는 학습 구간 성과만 사용했어요. "
                "통화 환산 없이 종목의 원래 통화 기준으로 계산해요.")
@@ -146,7 +146,7 @@ def render_validation_tab(settings: BacktestSettings | None):
     """탭 전체"""
     st.markdown(
         "과거 기간을 **학습 구간**과 **검증 구간**으로 나눠, 학습 구간에서 고른 최고의 파라미터가 "
-        "**처음 보는 기간에도 통하는지** 확인해요. 사이드바의 종목 · 기간 · 전략 · 거래비용 설정을 그대로 사용해요."
+        "**처음 보는 기간에도 통하는지** 확인해요. '시험 조건'의 종목 · 기간 · 전략 · 거래비용 설정을 그대로 사용해요."
     )
     col1, col2, col3 = st.columns([2, 2, 1.2])
     ratio = col1.slider("학습 구간 비율", min_value=50, max_value=90, value=70, step=5, format="%d%%",
@@ -154,11 +154,11 @@ def render_validation_tab(settings: BacktestSettings | None):
     metric_name = col2.selectbox("최고 조합을 고르는 기준", list(OPTIMIZE_METRICS), key="val_metric",
                                  help="샤프지수 = 위험 대비 수익 (실무 기본), CAGR = 연평균 수익률")
     col3.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-    clicked = col3.button("🔬 검증 실행", key="validate_btn", type="primary", width="stretch")
+    clicked = col3.button("검증 실행", key="validate_btn", type="primary", width="stretch")
 
     if clicked:
         if settings is None:
-            st.session_state["val_error"] = "사이드바에서 종목을 먼저 입력해 주세요."
+            st.session_state["val_error"] = "'시험 조건'에서 종목을 먼저 입력해 주세요."
             st.session_state.pop("validation", None)
         else:
             try:
@@ -174,15 +174,15 @@ def render_validation_tab(settings: BacktestSettings | None):
                 st.session_state.pop("validation", None)
 
     if "val_error" in st.session_state:
-        st.error(f"😥 {st.session_state['val_error']}")
+        st.error(f"{st.session_state['val_error']}")
     v = st.session_state.get("validation")
     if v is None:
         if "val_error" not in st.session_state:
-            st.info("👆 **🔬 검증 실행**을 누르면 결과가 나와요. (조합 수십 개를 시험해서 몇 초 걸려요)")
+            st.info("**검증 실행**을 누르면 결과가 나와요. (조합 수십 개를 시험해서 몇 초 걸려요)")
         return
     if settings is not None and (settings != v.settings or abs(ratio / 100 - v.train_ratio) > 1e-9
                                  or metric_name != v.metric_name):
-        st.info("🔄 설정이 바뀌었어요. **🔬 검증 실행**을 다시 누르면 새 결과가 나와요.")
+        st.info("설정이 바뀌었어요. **검증 실행**을 다시 누르면 새 결과가 나와요.")
     try:
         render_result(v)
     except Exception:

@@ -35,14 +35,14 @@ def render_header(out: RunOutput):
     chip = "" if s.name == s.ticker else f" <span class='ticker-chip'>{s.ticker}</span>"
     st.markdown(f"### {s.name}{chip}", unsafe_allow_html=True)
     st.caption(
-        f"📅 {out.prices.index[0].date()} ~ {out.prices.index[-1].date()} ({len(out.prices):,}거래일)"
-        f"  |  🧠 {spec.name} ({param_text})"
-        f"  |  💸 거래비용 {s.cost_rate * 100:.2f}%"
-        f"  |  ⏱️ {'다음 날 종가 체결(보수적)' if s.execution_lag > 1 else '신호일 종가 체결'}"
-        f"  |  💱 {config.CURRENCY_NAMES[s.currency]}{' · 환율 반영' if out.converted else ''}"
+        f"{out.prices.index[0].date()} ~ {out.prices.index[-1].date()} ({len(out.prices):,}거래일)"
+        f"  |  {spec.name} ({param_text})"
+        f"  |  거래비용 {s.cost_rate * 100:.2f}%"
+        f"  |  {'다음 날 종가 체결(보수적)' if s.execution_lag > 1 else '신호일 종가 체결'}"
+        f"  |  {config.CURRENCY_NAMES[s.currency]}{' · 환율 반영' if out.converted else ''}"
     )
     for message in out.warnings:
-        st.warning(message, icon="⚠️")
+        st.warning(message)
 
 
 def render_metric_cards(out: RunOutput):
@@ -79,7 +79,7 @@ def render_metrics_table(out: RunOutput):
 
 def render_cautions():
     """결과를 해석할 때 꼭 알아야 할 백테스트의 한계 (퀀트 면접 단골 질문이기도 해요)"""
-    with st.expander("📌 결과 해석 시 주의할 점 (백테스트의 한계)"):
+    with st.expander("결과 해석 시 주의할 점 (백테스트의 한계)"):
         st.markdown(
             """
             - **과최적화(Overfitting)** : 슬라이더를 돌려 이 기간에 가장 좋은 숫자를 찾으면, 과거에만 딱 맞고
@@ -88,7 +88,7 @@ def render_cautions():
               오늘 잘 알려진 종목(AAPL, 삼성전자)은 이미 '살아남아 성공한' 회사라 과거 성과가 좋아 보이기 쉬워요.
             - **배당 차이** : 종목은 배당이 반영된 수정주가, 벤치마크 지수(^GSPC, ^KS11 등)는 배당이 빠진
               가격지수예요. 그래서 종목 쪽이 연 1~2% 정도 유리하게 보일 수 있어요.
-            - **체결 가정** : 기본은 '신호가 나온 날 종가에 체결'이에요. 사이드바의 **보수적 체결**로 하루 늦춰도
+            - **체결 가정** : 기본은 '신호가 나온 날 종가에 체결'이에요. '시험 조건'의 **보수적 체결**로 하루 늦춰도
               결과가 비슷한지 확인하면 더 믿을 만해요. 호가 차이·세금은 거래비용 하나로 단순화했어요.
             - **샤프지수** : 무위험수익률을 0%로 가정해서 실제보다 조금 높게 나와요.
             """
@@ -98,7 +98,7 @@ def render_cautions():
 def render_trades(out: RunOutput):
     """거래 내역 (접었다 펴는 상자)"""
     trades = out.strategy.trades
-    with st.expander(f"📒 거래 내역 보기 ({len(trades)}건)"):
+    with st.expander(f"거래 내역 보기 ({len(trades)}건)"):
         if trades.empty:
             st.info("이 기간에는 매매가 한 번도 없었어요.")
             return
@@ -114,10 +114,10 @@ def render_result(out: RunOutput):
     render_header(out)
     render_metric_cards(out)
 
-    st.markdown("#### 📈 누적수익률 비교")
+    st.markdown("#### 누적수익률 비교")
     st.plotly_chart(charts.equity_chart(out.curves, out.strategy.name, out.buy_hold.name), width="stretch")
 
-    st.markdown("#### 🕯️ 주가와 매수 · 매도 시점")
+    st.markdown("#### 주가와 매수 · 매도 시점")
     s = out.settings
     rsi_levels = (s.param_dict["oversold"], s.param_dict["overbought"]) if s.strategy == "rsi" else None
     st.plotly_chart(
@@ -126,23 +126,25 @@ def render_result(out: RunOutput):
         width="stretch",
     )
 
-    st.markdown("#### 🌊 낙폭 (Drawdown)")
+    st.markdown("#### 낙폭 (Drawdown)")
     st.plotly_chart(charts.drawdown_chart([out.strategy, out.buy_hold]), width="stretch")
 
-    st.markdown("#### 📋 성과지표 비교")
+    st.markdown("#### 성과지표 비교")
     render_metrics_table(out)
     render_trades(out)
     render_cautions()
 
 
 def render_welcome():
-    """아직 실행하기 전 첫 화면 안내"""
-    st.info("👈 왼쪽에서 시장 · 종목 · 기간 · 전략을 고르고 **🚀 백테스트 실행** 버튼을 눌러 주세요.")
+    """아직 실행하기 전 첫 화면 (빈 상태): 무엇을 하면 되는지 3단계로"""
+    from ui.components import empty_state
+    empty_state("아직 실행한 백테스트가 없어요",
+                "위쪽 '시험 조건' 상자에서 종목 · 기간 · 전략을 확인하고 <b>백테스트 실행</b>을 눌러 주세요.")
     cols = st.columns(3)
     guides = [
-        ("1️⃣ 종목 고르기", "미국은 티커(AAPL), 한국은 종목명(삼성전자)으로 검색해요."),
-        ("2️⃣ 전략 고르기", "이동평균 교차 · 모멘텀 · RSI 중 하나를 고르고 슬라이더로 숫자를 바꿔 보세요."),
-        ("3️⃣ 결과 보기", "수익률 · 낙폭 · 매매 시점을 Buy & Hold, 시장 지수와 비교해요."),
+        ("01  종목 고르기", "미국은 티커(AAPL), 한국은 종목명(삼성전자)으로 검색해요."),
+        ("02  전략 고르기", "이동평균 교차 · 모멘텀 · RSI 중 하나를 고르고 슬라이더로 숫자를 바꿔 보세요."),
+        ("03  결과 보기", "수익률 · 낙폭 · 매매 시점을 Buy & Hold, 시장 지수와 비교해요."),
     ]
     for col, (title, text) in zip(cols, guides):
         with col.container(border=True):

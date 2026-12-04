@@ -21,7 +21,7 @@ from services.lab import BOLLINGER_K, MACD_FAST, MACD_SIGNAL, MACD_SLOW
 from strategies.rsi import calculate_rsi
 
 MA_CHOICES = [5, 20, 60, 120]                  # 고를 수 있는 이동평균선
-MA_COLORS = {5: "#f59e0b", 20: "#10b981", 60: "#8b5cf6", 120: "#6b7280"}
+MA_COLORS = {5: "#D9A441", 20: "#4FC1D6", 60: "#B38CFF", 120: "#8A97AB"}   # ui/theme.py 와 같은 색
 BB_PERIOD, RSI_PERIOD = 20, 14
 DEFAULT_WATCHLIST = ["AAPL", "NVDA", "TSLA", "005930.KS", "000660.KS"]
 MAX_WATCHLIST = 20
@@ -133,7 +133,7 @@ def format_volume(value) -> str:
 
 
 def change_color(change) -> str:
-    """한국 증권 앱 관례: 오르면 빨강, 내리면 파랑, 그대로면 회색"""
+    """오르면 초록, 내리면 빨강, 그대로면 회색 (디자인 시스템 ui/theme.py 의 POS · NEG · MUTED 와 같은 색)"""
     if change is None or pd.isna(change) or change == 0:
-        return "#6B7684"
-    return "#F04452" if change > 0 else "#3182F6"
+        return "#929FB2"
+    return "#39B98A" if change > 0 else "#E36D75"

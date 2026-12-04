@@ -11,41 +11,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <style>
-  :root { --text:#191F28; --sub:#6B7684; --line:#E5E8EB; --up:#F04452; --down:#3182F6; --primary:#3182F6; }
+  /* 색은 앱 디자인 시스템(ui/theme.py)과 같아요. 파이썬이 보내 준 theme 값으로 chart.js 가 한 번 더 맞춰요. */
+  :root { --bg:#141E30; --bg2:#1A2539; --text:#F5F7FA; --sub:#929FB2; --faint:#5E6B80; --line:#223049; --line2:#1B2740;
+          --up:#39B98A; --down:#E36D75; --accent:#628CFF; }
   * { box-sizing: border-box; }
-  html, body { margin:0; padding:0; background:transparent; font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color:var(--text); }
-  #wrap { background:#fff; border:1px solid var(--line); border-radius:16px; overflow:hidden; }
-  #toolbar { display:flex; gap:6px; align-items:center; padding:8px 10px; border-bottom:1px solid #F2F4F6; overflow-x:auto; scrollbar-width:none; }
+  html, body { margin:0; padding:0; background:transparent; color:var(--text); font-variant-numeric: tabular-nums;
+               font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+  #wrap { background:var(--bg); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  #toolbar { display:flex; gap:6px; align-items:center; padding:7px 8px; border-bottom:1px solid var(--line2); overflow-x:auto; scrollbar-width:none; }
   #toolbar::-webkit-scrollbar { display:none; }
-  .grp { display:flex; gap:2px; background:#F2F4F6; border-radius:10px; padding:2px; flex:0 0 auto; }
-  .btn { border:none; background:transparent; color:#4E5968; font:600 12.5px/1 inherit; font-family:inherit; padding:7px 9px; border-radius:8px; cursor:pointer; white-space:nowrap; }
-  .btn.on { background:#fff; color:var(--text); box-shadow:0 1px 2px rgba(0,0,0,.08); }
-  .btn.plain { background:#F2F4F6; }
-  .sep { width:1px; height:20px; background:var(--line); flex:0 0 auto; }
+  .grp { display:flex; gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; flex:0 0 auto; }
+  .btn { border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 10px;
+         cursor:pointer; white-space:nowrap; border-right:1px solid var(--line2); min-height:32px; }
+  .grp .btn:last-child { border-right:none; }
+  .btn:hover { color:var(--text); background:var(--bg2); }
+  .btn.on { background:var(--bg2); color:var(--text); box-shadow:inset 0 -2px 0 var(--accent); }
+  .btn.plain { border:1px solid var(--line); border-radius:6px; }
+  .sep { width:1px; height:18px; background:var(--line); flex:0 0 auto; }
   #chartbox { position:relative; }
   #chart { width:100%; }
-  #legend { position:absolute; left:8px; top:6px; right:70px; z-index:5; pointer-events:none; font-size:12px; line-height:1.5;
-            background:rgba(255,255,255,.78); border-radius:8px; padding:2px 4px; }
-  @media (max-width: 500px) {
-    #legend { font-size:10.5px; line-height:1.4; }
-    #legend .row1 { font-size:12px; }
-    #legend .ohlc span { margin-right:5px; }
-    .btn { padding:7px 8px; font-size:12px; }
-  }
-  #legend .row1 { font-weight:700; font-size:13px; }
-  #legend .ohlc span { margin-right:8px; }
-  #legend .k { color:var(--sub); margin-right:2px; font-weight:500; }
-  #legend .ind span { margin-right:8px; font-weight:600; }
-  #badge { display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; padding:2px 7px; border-radius:999px; margin-left:6px; vertical-align:middle; }
-  #badge.live { color:#00A86B; background:#E6F8F1; }
-  #badge.delay { color:var(--sub); background:#F2F4F6; }
-  #badge .dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+  #legend { position:absolute; left:10px; top:8px; right:70px; z-index:5; pointer-events:none; font-size:11.5px; line-height:1.55; }
+  #legend .row1 { font-weight:600; font-size:13px; color:var(--text); }
+  #legend .ohlc span { margin-right:9px; color:var(--text); }
+  #legend .k { color:var(--sub); margin-right:3px; font-weight:400; }
+  #legend .ind span { margin-right:9px; font-weight:500; }
+  #badge { display:inline-flex; align-items:center; gap:5px; font-size:10.5px; font-weight:600; padding:1px 6px; border-radius:4px;
+           margin-left:8px; vertical-align:middle; border:1px solid currentColor; }
+  #badge.live { color:var(--up); }
+  #badge.delay { color:var(--sub); }
+  #badge .dot { width:5px; height:5px; border-radius:50%; background:currentColor; }
   #badge.live .dot { animation:pulse 1.2s infinite; }
   @keyframes pulse { 0%{opacity:1} 50%{opacity:.25} 100%{opacity:1} }
-  #help { display:none; padding:12px 14px; border-top:1px solid #F2F4F6; font-size:12.5px; line-height:1.6; color:#333D4B; background:#FAFBFC; }
-  #help b { color:var(--text); }
+  #help { display:none; padding:12px 14px; border-top:1px solid var(--line2); font-size:12.5px; line-height:1.65; color:var(--sub); }
+  #help b { color:var(--text); font-weight:600; }
   #help .item { margin-bottom:6px; }
-  #msg { padding:40px 16px; text-align:center; color:var(--sub); font-size:13px; display:none; }
+  #msg { padding:44px 16px; text-align:center; color:var(--sub); font-size:13px; display:none; }
+  @media (max-width: 500px) {
+    #legend { font-size:10.5px; line-height:1.45; }
+    #legend .row1 { font-size:12px; }
+    #legend .ohlc span { margin-right:6px; }
+    .btn { padding:8px 8px; font-size:11.5px; }
+  }
 </style>
 </head>
 <body>

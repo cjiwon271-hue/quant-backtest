@@ -527,6 +527,58 @@ def get_crypto_quote(code: str) -> LoadResult:
         return backup
 
 # ---------------------------------------------------------------------------
+# 6-3) 통합 검색 (한 칸에 '삼성전자' · 'AAPL' · '비트코인' 아무거나)
+# ---------------------------------------------------------------------------
+COIN_ALIASES = {"BTC": "KRW-BTC", "ETH": "KRW-ETH", "XRP": "KRW-XRP", "SOL": "KRW-SOL", "DOGE": "KRW-DOGE",
+                "ADA": "KRW-ADA", "TRX": "KRW-TRX", "LINK": "KRW-LINK", "이더": "KRW-ETH", "도지": "KRW-DOGE",
+                "비트": "KRW-BTC", "코인": "KRW-BTC"}
+
+
+def _has_hangul(text: str) -> bool:
+    return any("가" <= ch <= "힣" for ch in text)
+
+
+def search_symbols(query: str, limit: int = 8) -> list[dict]:
+    """
+    검색어 → 후보 목록 [{"ticker", "name", "market"}]
+      'KRW-BTC' · '비트코인' · '비트'   → 코인
+      '삼성전자' · '005930' (한글/숫자 6자리) → 한국 종목 (종목 목록에서 검색)
+      'aapl' (영문)                     → 미국 티커 (대문자로) — 'BTC' 처럼 코인 약자면 코인도 함께
+    """
+    q = (query or "").strip()
+    if not q:
+        return []
+    upper = q.upper()
+    found: list[dict] = []
+
+    def add(ticker, name, market):
+        if all(f["ticker"] != ticker for f in found):
+            found.append({"ticker": ticker, "name": name, "market": market})
+
+    # 코인
+    if upper.startswith("KRW-") and len(upper) > 4:
+        add(upper, CRYPTO_NAMES.get(upper, upper), "코인")
+    for code, name in CRYPTO_NAMES.items():
+        if q in name:
+            add(code, name, "코인")
+    if upper in COIN_ALIASES or q in COIN_ALIASES:
+        code = COIN_ALIASES.get(upper) or COIN_ALIASES[q]
+        add(code, CRYPTO_NAMES.get(code, code), "코인")
+
+    # 한국 종목
+    if _has_hangul(q) or (q.isdigit() and len(q) == 6):
+        from data.loader import search_korea_stock
+        result = search_korea_stock(q, limit=limit)
+        if result.ok:
+            for r in result.data:
+                add(r["ticker"], r["name"], "한국")
+    # 미국 티커 (영문 · 숫자 · 점 · 하이픈만)
+    elif all(ch.isalnum() or ch in ".-^" for ch in upper) and not upper.startswith("KRW-"):
+        add(upper, upper, "미국")
+    return found[:limit]
+
+
+# ---------------------------------------------------------------------------
 # 7) 이름 찾기 · 오류 문구
 # ---------------------------------------------------------------------------
 def display_name(ticker: str) -> str:

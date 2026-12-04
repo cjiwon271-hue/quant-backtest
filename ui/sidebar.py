@@ -98,22 +98,25 @@ def _stock_input(market: str):
     labels = [f"{r['name']} · {r['code']} ({market_names[r['market']]})" for r in found.data]
     picked = st.selectbox("검색 결과", labels, key="kr_pick")
     chosen = found.data[labels.index(picked)]
-    st.caption(f"✅ 야후 티커: `{chosen['ticker']}`")
+    st.caption(f"야후 티커: `{chosen['ticker']}`")
     return chosen["ticker"], chosen["name"]
 
 
 # ---------------------------------------------------------------------------
 # 3) 사이드바 전체
 # ---------------------------------------------------------------------------
-def render_sidebar():
+def render_sidebar(container=None, show_run: bool = True):
     """
-    사이드바를 그리고 (설정, 실행버튼_눌림여부) 를 돌려줌
+    시험 조건(종목 · 기간 · 전략 · 비용) 입력칸을 그리고 (설정, 실행버튼_눌림여부) 를 돌려줌
+      container : 입력칸을 그릴 곳 (없으면 왼쪽 사이드바). '투자 연구' 화면에서는 접는 상자 안에 그려요.
+      show_run  : '백테스트 실행' 버튼을 여기에 그릴지
     설정을 만들 수 없는 상태(종목 미입력 등)면 설정 자리에 None
     """
     _init_state()
 
-    with st.sidebar:
-        st.markdown("## ⚙️ 백테스트 설정")
+    with (container if container is not None else st.sidebar):
+        if container is None:
+            st.markdown("## 백테스트 설정")
 
         # ① 시장
         _section("① 시장 · 종목")
@@ -184,8 +187,10 @@ def render_sidebar():
                  "전략이 '타이밍 운'에 많이 기대고 있다는 뜻이에요.",
         )
 
-        st.markdown("")
-        clicked = st.button("🚀 백테스트 실행", key="run_btn", type="primary", width="stretch")
+        clicked = False
+        if show_run:
+            st.markdown("")
+            clicked = st.button("백테스트 실행", key="run_btn", type="primary", width="stretch")
 
     if ticker is None:
         return None, clicked

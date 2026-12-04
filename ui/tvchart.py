@@ -16,6 +16,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit.components.v1 as components
 
+from ui import theme
+
 _COMPONENT_DIR = Path(__file__).resolve().parent.parent / "components" / "tvchart"
 _tvchart = components.declare_component("tvchart", path=str(_COMPONENT_DIR))
 
@@ -58,6 +60,6 @@ def tv_chart(df: pd.DataFrame, data_key: str, title: str, decimals: int = 2, int
     data = {
         "candles": candles_to_rows(df), "key": data_key, "title": title, "decimals": decimals,
         "intraday": intraday, "prevClose": prev_close, "live": live, "delayLabel": delay_label, "ui": ui or {},
-        "visibleBars": visible_bars,
+        "visibleBars": visible_bars, "theme": theme.js_theme(),
     }
     return _tvchart(data=data, key=key, default=None)

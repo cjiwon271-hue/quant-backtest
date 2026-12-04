@@ -77,7 +77,8 @@ from ui.optimization_view import render_optimization_tab  # noqa: E402
 from ui.risk_view import render_risk_tab  # noqa: E402
 from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
-from ui.market_view import render_market_tab  # noqa: E402
+from ui.market_view import render_home, render_stock  # noqa: E402
+from ui.components import error_state  # noqa: E402
 from ui.style import apply_style, render_app_bar  # noqa: E402
 from ui.guide import compare_popover, tab_intro  # noqa: E402
 
@@ -88,77 +89,110 @@ apply_style()
 render_app_bar()
 
 # ---------------------------------------------------------------------------
-# 사이드바 → 설정
+# 화면을 옮겨 다녀도 입력값이 지워지지 않게
 # ---------------------------------------------------------------------------
-settings, run_clicked = render_sidebar()
+# Streamlit 은 이번에 그리지 않은 입력칸의 값을 지워 버려요. (예: '홈' 에 갔다 오면 백테스트 종목이 초기화)
+# 그래서 화면 맨 앞에서 값을 한 번 다시 넣어 '기억'시켜요. 버튼처럼 값을 넣을 수 없는 칸은 빼요.
+_KEEP_PREFIXES = (
+    "market", "us_ticker", "kr_query", "kr_pick", "start_date", "end_date", "benchmarks", "strategy", "param_",
+    "cost_pct", "currency", "convert_fx", "conservative",                      # 시험 조건
+    "mk_q", "mk_period", "mk_auto", "mk_refresh", "mk_tvwidget", "mk_sub",     # 종목 화면
+    "lab_how", "lab_tpl", "lab_mode", "lab_p_", "lab_us", "lab_kr",            # 전략 실험실
+    "research_page", "opt_mode", "risk_mode", "vt_on",
+)
+for _key in list(st.session_state.keys()):
+    if isinstance(_key, str) and _key.startswith(_KEEP_PREFIXES) and not _key.endswith(("_btn", "_run")):
+        try:
+            st.session_state[_key] = st.session_state[_key]
+        except Exception:
+            pass                                                              # 값을 넣을 수 없는 칸이면 그냥 둠
 
 # ---------------------------------------------------------------------------
-# 탭
+# 메뉴 (폰: 화면 아래 고정 · 컴퓨터: 위쪽) — 고른 화면만 그려서 빠름
 # ---------------------------------------------------------------------------
-TABS = ["시세", "백테스트", "전략 실험실", "최적화", "리스크", "자가 진단"]   # ← 새 탭은 여기에 이름을 추가하고 아래에 with 블록을 하나 더
-market_tab, backtest_tab, lab_tab, optimization_tab, risk_tab, selfcheck_tab = st.tabs(TABS)
+NAV = ["홈", "종목", "투자 연구"]
+RESEARCH = ["백테스트", "전략 실험실", "최적화", "리스크", "앱 점검"]
+st.session_state.setdefault("nav", NAV[0])
+st.session_state.setdefault("research_page", RESEARCH[0])
+with st.container(key="navbar"):
+    page = st.segmented_control("메뉴", NAV, key="nav", label_visibility="collapsed") or NAV[0]
 
-with market_tab:
+
+def _guard(render, *args, what="화면"):
+    """화면 하나를 그리다 문제가 생겨도 앱 전체가 멈추지 않게"""
     try:
-        render_market_tab()
+        render(*args)
     except Exception:
         log_error(traceback.format_exc())
-        st.error("시세 화면을 그리는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요. (logs/app_errors.txt 에 기록됨)")
+        error_state(f"{what}을 그리는 중 문제가 생겼어요", "잠시 후 다시 시도해 주세요. 계속되면 '앱 점검'을 눌러 보세요.")
 
-with backtest_tab:
-    tab_intro("backtest")
-    compare_popover("backtest")
-    # 1) 버튼을 눌렀으면 실행
+
+def _run_backtest(settings):
+    """'백테스트 실행' 버튼 → 계산 (계산 로직은 services/runner.py 그대로)"""
+    if settings is None:
+        st.session_state.pop("result", None)
+        st.session_state["last_error"] = "종목을 먼저 입력하고 검색 결과에서 선택해 주세요."
+        return
+    try:
+        with st.spinner(f"{settings.name} 데이터를 불러와 계산하는 중…"):
+            st.session_state["result"] = run_pipeline(settings)
+            st.session_state.pop("last_error", None)
+    except RunnerError as error:                     # 예상한 오류 (잘못된 종목, 데이터 없음 등) → 친절한 안내
+        st.session_state.pop("result", None)
+        st.session_state["last_error"] = str(error)
+    except Exception:                                # 예상하지 못한 오류 → 안내 + 기록
+        log_error(traceback.format_exc())
+        st.session_state.pop("result", None)
+        st.session_state["last_error"] = "예상하지 못한 문제가 생겼어요. 잠시 후 다시 시도해 주세요."
+
+
+def render_backtest(settings, run_clicked):
     if run_clicked:
-        if settings is None:
-            st.session_state.pop("result", None)
-            st.session_state["last_error"] = "종목을 먼저 입력하고 검색 결과에서 선택해 주세요."
-        else:
-            try:
-                with st.spinner(f"'{settings.name}' 데이터를 불러와 백테스트하는 중..."):
-                    st.session_state["result"] = run_pipeline(settings)
-                    st.session_state.pop("last_error", None)
-            except RunnerError as error:
-                # 우리가 예상한 오류 (잘못된 종목, 데이터 없음 등) → 친절한 안내
-                st.session_state.pop("result", None)
-                st.session_state["last_error"] = str(error)
-            except Exception:
-                # 예상하지 못한 오류 → 안내 + 기록 남기기
-                log_error(traceback.format_exc())
-                st.session_state.pop("result", None)
-                st.session_state["last_error"] = (
-                    "예상하지 못한 문제가 생겼어요. 잠시 후 다시 시도해 주세요. "
-                    "(자세한 내용은 logs/app_errors.txt 에 기록됨)"
-                )
-
-    # 2) 화면 표시
+        _run_backtest(settings)
     if "last_error" in st.session_state:
-        st.error(f"😥 {st.session_state['last_error']}")
-        st.caption("종목 코드, 기간, 인터넷 연결을 확인해 보세요.")
+        error_state("백테스트를 실행하지 못했어요", st.session_state["last_error"])
     result = st.session_state.get("result")
     if result is None:
         if "last_error" not in st.session_state:
             render_welcome()
+        return
+    if settings is not None and settings != result.settings:
+        st.info("시험 조건이 바뀌었어요. '백테스트 실행'을 다시 누르면 새 결과가 나와요.")
+    render_result(result)
+
+
+def render_research():
+    """투자 연구: 시험 조건(접는 상자) + 백테스트 · 전략 실험실 · 최적화 · 리스크"""
+    sub = st.segmented_control("연구 메뉴", RESEARCH, key="research_page", label_visibility="collapsed") or RESEARCH[0]
+    tab_intro({"백테스트": "backtest", "전략 실험실": "lab", "최적화": "optimization", "리스크": "risk",
+               "앱 점검": "selfcheck"}[sub])
+    if sub == "앱 점검":                                   # 앱 점검은 시험 조건이 필요 없음
+        render_selfcheck_tab()
+        return
+    if sub in ("백테스트", "전략 실험실"):
+        compare_popover("backtest" if sub == "백테스트" else "lab")
+
+    # 시험 조건 요약 (상자를 열지 않아도 지금 무엇으로 시험하는지 보이게)
+    ss = st.session_state
+    target = ss.get("us_ticker") if ss.get("market", "US") == "US" else ss.get("kr_query")
+    summary = f"{target or '종목 미선택'} · {ss.get('start_date', '')} ~ {ss.get('end_date', '')}"
+    box = st.expander(f"시험 조건  ·  {summary}", expanded=st.session_state.get("result") is None and sub == "백테스트")
+    settings, _ = render_sidebar(container=box, show_run=False)
+
+    if sub == "백테스트":
+        clicked = st.button("백테스트 실행", key="run_btn", type="primary", width="stretch")
+        render_backtest(settings, clicked)
+    elif sub == "전략 실험실":
+        render_lab_tab(settings)
+    elif sub == "최적화":
+        render_optimization_tab(settings)
     else:
-        if settings is not None and settings != result.settings:
-            st.info("🔄 사이드바 설정이 바뀌었어요. **백테스트 실행**을 다시 누르면 새 결과가 나와요.")
-        try:
-            render_result(result)
-        except Exception:
-            log_error(traceback.format_exc())
-            st.error("결과 화면을 그리는 중 문제가 생겼어요. (logs/app_errors.txt 에 기록됨)")
+        render_risk_tab(settings)
 
-with lab_tab:
-    render_lab_tab(settings)
 
-with optimization_tab:
-    tab_intro("optimization")
-    render_optimization_tab(settings)
-
-with risk_tab:
-    tab_intro("risk")
-    render_risk_tab(settings)
-
-with selfcheck_tab:
-    tab_intro("selfcheck")
-    render_selfcheck_tab()
+if page == "홈":
+    _guard(render_home, what="홈 화면")
+elif page == "종목":
+    _guard(render_stock, what="종목 화면")
+else:
+    _guard(render_research, what="투자 연구 화면")

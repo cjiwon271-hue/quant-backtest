@@ -45,10 +45,11 @@ CSS = f"""
 
 
 def tab_intro(kind: str):
-    """탭 맨 위 제목 + 한 줄 설명"""
+    """화면 맨 위 제목 + 한 줄 설명 (모든 화면이 같은 모양: ui/components.page_header)"""
+    from ui.components import page_header
     title, text = INTRO[kind]
-    st.markdown(CSS + f"<div class='tab-intro'><div class='t'>{title}</div><div class='d'>{text}</div></div>",
-                unsafe_allow_html=True)
+    st.markdown(CSS, unsafe_allow_html=True)
+    page_header(title, text)
 
 
 def section(num, title: str, desc: str | None = None):

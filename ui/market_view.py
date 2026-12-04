@@ -35,7 +35,7 @@ from services.market import (
     format_volume, parse_watchlist, remove_from_watchlist, trim_to_window, watchlist_to_text,
 )
 from ui import theme as T
-from ui.components import empty_state, error_state
+from ui.components import empty_state, error_state, page_header, section_title
 from ui.tvchart import tv_chart
 
 DELAY_NOTE = {"KR": "약 20분 지연 시세", "US": "최대 15분 지연 시세", "CRYPTO": "업비트 실시간 시세"}
@@ -303,7 +303,7 @@ def _tradingview_widget(symbol: dict):
         return
     tv_symbol = f"UPBIT:{symbol['ticker'].split('-')[1]}KRW" if market == "CRYPTO" else symbol["ticker"]
     config_json = (
-        '{"autosize": true, "symbol": "%s", "interval": "D", "timezone": "Asia/Seoul", "theme": "dark", "backgroundColor": "#141E30", "gridColor": "rgba(34,48,73,0.5)", '
+        '{"autosize": true, "symbol": "%s", "interval": "D", "timezone": "Asia/Seoul", "theme": "dark", "backgroundColor": "#131D2D", "gridColor": "rgba(31,43,64,0.5)", '
         '"style": "1", "locale": "kr", "allow_symbol_change": true, "hide_side_toolbar": false, '
         '"withdateranges": true, "support_host": "https://www.tradingview.com"}' % tv_symbol
     )
@@ -446,9 +446,10 @@ def _profile_section(profile: dict | None, currency: str):
 def render_home():
     st.markdown(CSS, unsafe_allow_html=True)
     _init_state()
-    st.markdown("<div class='pg-title'>오늘의 시장</div>", unsafe_allow_html=True)
+    page_header("홈", "오늘 시장 흐름과 관심종목을 한눈에 봐요.")
+    section_title("시장 지수", right="전일 대비")
     _overview_strip()
-    st.markdown("<div class='pg-title' style='margin-top:1.2rem'>관심종목</div>", unsafe_allow_html=True)
+    section_title("관심종목", right="누르면 종목 화면으로")
     _watch_rows()
     _watch_editor()
     st.caption("시세는 무료 데이터예요. 주식은 몇 분 늦고(한국 약 20분 · 미국 최대 15분), 코인은 실시간이에요.")

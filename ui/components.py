@@ -54,3 +54,39 @@ def delta_text(value, fmt: str = "{:+.2%}") -> str:
     except Exception:
         return "<span style='color:%s'>-</span>" % theme.MUTED
     return f"<span class='num' style='color:{theme.change_color(value)}'>{text}</span>"
+
+
+def badge(text: str, kind: str = "") -> str:
+    """작은 표시 (예: SAMPLE · LIVE · 지연). kind = '' | 'demo' | 'live'"""
+    return f"<span class='ds-badge {kind}'>{html.escape(text)}</span>"
+
+
+def kpi_grid(items: list[dict]):
+    """
+    핵심 지표 줄 (숫자만 나열하지 않고 의미 · 측정 기준까지)
+      items: [{"label": "VaR 95%", "value": "1.93", "unit": "%", "sub": "하루 최대 예상 손실",
+               "meta": "1일 · 역사적 방식 · 2023-01-02~2024-12-31", "key": True(가장 중요한 지표 강조)}, ...]
+    """
+    cells = []
+    for it in items:
+        unit = f"<span class='u'>{it['unit']}</span>" if it.get("unit") else ""
+        right = it.get("right", "")
+        cells.append(
+            f"<div class='ds-kpi{' key' if it.get('key') else ''}'>"
+            f"<div class='l'><span>{it['label']}</span><span>{right}</span></div>"
+            f"<div class='v num'>{it['value']}{unit}</div>"
+            + (f"<div class='s'>{it['sub']}</div>" if it.get("sub") else "")
+            + (f"<div class='m'>{it['meta']}</div>" if it.get("meta") else "")
+            + "</div>"
+        )
+    _md(f"<div class='ds-kpis'>{''.join(cells)}</div>")
+
+
+def skeleton(kind: str = "dashboard"):
+    """계산 · 불러오는 동안 보여줄 회색 자리표시 (끝나면 placeholder.empty() 로 지움)"""
+    blocks = {
+        "dashboard": "<i class='big'></i><i></i><i style='width:70%'></i><i class='chart'></i>",
+        "chart": "<i style='width:30%'></i><i class='chart'></i>",
+        "list": "<i></i><i style='width:85%'></i><i style='width:60%'></i><i style='width:75%'></i>",
+    }
+    _md(f"<div class='ds-skel'>{blocks.get(kind, blocks['list'])}</div>")

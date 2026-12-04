@@ -82,8 +82,8 @@ if (typeof module !== "undefined") {            // node 로 테스트할 때만 
 // ---------------------------------------------------------------------------
 if (typeof window !== "undefined") (function () {
   // 색: 파이썬(ui/theme.py)이 보내 주는 theme 값을 쓰고, 없으면 아래 기본값 (둘은 같은 색)
-  let TH = { bg: "#141E30", text: "#929FB2", grid: "#1B2740", line: "#223049", up: "#39B98A", down: "#E36D75",
-             accent: "#628CFF", strong: "#F5F7FA", ma: { 5: "#D9A441", 20: "#4FC1D6", 60: "#B38CFF", 120: "#8A97AB" } };
+  let TH = { bg: "#131D2D", text: "#A0AEC0", grid: "#172133", line: "#1F2B40", up: "#36B98A", down: "#E16D79",
+             accent: "#638BFF", strong: "#F4F6FA", ma: { 5: "#D9A441", 20: "#50B8D4", 60: "#B38CFF", 120: "#8A97AB" } };
   let UP = TH.up, DOWN = TH.down, MA_COLORS = TH.ma;
   function useTheme(t) {
     if (!t) return;
@@ -205,7 +205,7 @@ if (typeof window !== "undefined") (function () {
       width: $("chart").clientWidth || window.innerWidth,
       layout: {
         background: { type: "solid", color: TH.bg }, textColor: TH.text, fontSize: 11,
-        fontFamily: "'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif",
+        fontFamily: TH.font || "'Inter Variable', Inter, 'Pretendard Variable', Pretendard, -apple-system, sans-serif",
         attributionLogo: true,                                   // 무료 사용 조건: TradingView 출처 표시
         panes: { separatorColor: TH.line, separatorHoverColor: rgba(TH.accent, 0.25), enableResize: true },
       },

@@ -198,7 +198,7 @@ def test_format():
         "억원": market.format_big(5.5e10, "KRW") == "550억원",
         "T달러": market.format_big(3.2e12, "USD") == "$3.20T",
         "거래량 만": market.format_volume(12_345_678) == "1,235만",
-        "상승 초록 · 하락 빨강": market.change_color(1) == "#39B98A" and market.change_color(-1) == "#E36D75",
+        "상승 초록 · 하락 빨강": market.change_color(1) == "#36B98A" and market.change_color(-1) == "#E16D79",
         "빈 값": market.format_price(None, "KRW") == "-" and market.format_change(None, None, "USD") == "-",
     }
     for k, v in checks.items():

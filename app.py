@@ -79,7 +79,8 @@ from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
 from ui.market_view import render_home, render_stock  # noqa: E402
 from ui.components import error_state  # noqa: E402
-from ui.style import apply_style, render_app_bar  # noqa: E402
+from ui.style import apply_style, rail_brand, rail_foot, render_app_bar  # noqa: E402
+from ui.portfolio_view import render_portfolio  # noqa: E402
 from ui.guide import compare_popover, tab_intro  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -99,6 +100,7 @@ _KEEP_PREFIXES = (
     "mk_q", "mk_period", "mk_auto", "mk_refresh", "mk_tvwidget", "mk_sub",     # 종목 화면
     "lab_how", "lab_tpl", "lab_mode", "lab_p_", "lab_us", "lab_kr",            # 전략 실험실
     "research_page", "opt_mode", "risk_mode", "vt_on",
+    "pf_start", "pf_end", "pf_amount",                                            # 포트폴리오
 )
 for _key in list(st.session_state.keys()):
     if isinstance(_key, str) and _key.startswith(_KEEP_PREFIXES) and not _key.endswith(("_btn", "_run")):
@@ -110,12 +112,14 @@ for _key in list(st.session_state.keys()):
 # ---------------------------------------------------------------------------
 # 메뉴 (폰: 화면 아래 고정 · 컴퓨터: 위쪽) — 고른 화면만 그려서 빠름
 # ---------------------------------------------------------------------------
-NAV = ["홈", "종목", "투자 연구"]
+NAV = ["홈", "종목", "포트폴리오", "투자 연구"]
 RESEARCH = ["백테스트", "전략 실험실", "최적화", "리스크", "앱 점검"]
 st.session_state.setdefault("nav", NAV[0])
 st.session_state.setdefault("research_page", RESEARCH[0])
 with st.container(key="navbar"):
+    st.markdown(rail_brand(), unsafe_allow_html=True)               # 데스크톱 왼쪽 메뉴의 로고 (폰에서는 숨김)
     page = st.segmented_control("메뉴", NAV, key="nav", label_visibility="collapsed") or NAV[0]
+    st.markdown(rail_foot(), unsafe_allow_html=True)
 
 
 def _guard(render, *args, what="화면"):
@@ -194,5 +198,7 @@ if page == "홈":
     _guard(render_home, what="홈 화면")
 elif page == "종목":
     _guard(render_stock, what="종목 화면")
+elif page == "포트폴리오":
+    _guard(render_portfolio, what="포트폴리오 화면")
 else:
     _guard(render_research, what="투자 연구 화면")

@@ -501,3 +501,98 @@ def stock_chart(df: pd.DataFrame, date_format: str, chart_type: str = "캔들", 
         if name in row_of:
             fig.update_yaxes(side="right", row=row_of[name], col=1)
     return fig
+
+
+# ---------------------------------------------------------------------------
+# 포트폴리오 위험 대시보드 차트 (계산 결과를 '보여주기만' 함 — 계산은 services/portfolio.py)
+# ---------------------------------------------------------------------------
+def _won_axis(fig, title="원"):
+    fig.update_yaxes(tickformat=",.0f", title_text=title)
+
+
+def portfolio_value_chart(value: pd.Series, initial: float) -> go.Figure:
+    """평가금액 추이 (시작 금액 점선 기준)"""
+    fig = go.Figure(go.Scatter(
+        x=value.index, y=value.values, name="평가금액", mode="lines", line=dict(color=T.ACCENT, width=1.8),
+        fill="tozeroy", fillcolor="rgba(99,139,255,0.06)",
+        hovertemplate="%{x|%Y-%m-%d}<br>%{y:,.0f}원<extra></extra>",
+    ))
+    fig.add_hline(y=initial, line=dict(color=T.FAINT, width=1, dash="dot"),
+                  annotation_text="시작 금액", annotation_position="top left", annotation_font=dict(size=10, color=T.FAINT))
+    fig = _base_layout(fig, 300)
+    _won_axis(fig, "평가금액 (원)")
+    lo, hi = float(value.min()), float(value.max())
+    pad = (hi - lo) * 0.08 or hi * 0.05
+    fig.update_yaxes(range=[lo - pad, hi + pad])                      # 0 부터 그리지 않고 움직임이 보이게
+    fig.update_layout(showlegend=False, hovermode="x")
+    return fig
+
+
+def return_histogram(returns: pd.Series, var95: float, es95: float, var99: float) -> go.Figure:
+    """
+    하루 수익률 분포 + VaR · ES 표시
+      VaR 95% 보다 나쁜 날(꼬리) 막대만 빨간색 → ES 는 그 꼬리 날들의 평균 손실
+    """
+    r = returns.iloc[1:].dropna() * 100
+    bins = np.linspace(r.min(), r.max(), 61)
+    counts, edges = np.histogram(r, bins=bins)
+    centers = (edges[:-1] + edges[1:]) / 2
+    colors = [T.NEG if c <= -var95 * 100 else "rgba(160,174,192,0.45)" for c in centers]
+    fig = go.Figure(go.Bar(x=centers, y=counts, marker_color=colors, marker_line_width=0, width=(edges[1] - edges[0]) * 0.92,
+                           hovertemplate="하루 수익률 %{x:.2f}%<br>%{y}일<extra></extra>", name="일수"))
+    for x, label, dash in ((-var95 * 100, f"VaR 95%  −{var95:.2%}", "dash"), (-es95 * 100, f"ES 95%  −{es95:.2%}", "solid"),
+                           (-var99 * 100, f"VaR 99%  −{var99:.2%}", "dot")):
+        fig.add_vline(x=x, line=dict(color=T.TEXT_2 if dash != "solid" else T.NEG, width=1, dash=dash))
+        fig.add_annotation(x=x, y=1, yref="paper", text=label, showarrow=False, xanchor="right", yanchor="top",
+                           textangle=-90, font=dict(size=10, color=T.TEXT_2), xshift=-3)
+    fig = _base_layout(fig, 300)
+    fig.update_xaxes(title_text="하루 수익률 (%)", ticksuffix="%", zeroline=False)
+    fig.update_yaxes(title_text="일수")
+    fig.update_layout(showlegend=False, hovermode="closest", bargap=0)
+    return fig
+
+
+def var_comparison_chart(var_table: pd.DataFrame) -> go.Figure:
+    """신뢰수준(95% · 99%) × 방식(역사적 · 정규분포 · ES) 1일 예상 손실 비교"""
+    colors = {"역사적 VaR": T.ACCENT, "정규분포 VaR": T.FAINT, "Expected Shortfall": T.NEG}
+    fig = go.Figure()
+    for col in ["역사적 VaR", "정규분포 VaR", "Expected Shortfall"]:
+        fig.add_trace(go.Bar(
+            y=[f"신뢰수준 {i}" for i in var_table.index], x=var_table[col] * 100, name=col, orientation="h",
+            marker_color=colors[col], text=[f"{v:.2%}" for v in var_table[col]], textposition="outside",
+            textfont=dict(size=10, color=T.TEXT_2), hovertemplate=f"{col} %{{x:.2f}}%<extra></extra>",
+        ))
+    fig = _base_layout(fig, 260)
+    fig.update_xaxes(title_text="1일 예상 손실 (%)", ticksuffix="%", rangemode="tozero")
+    fig.update_yaxes(autorange="reversed", gridcolor="rgba(0,0,0,0)")
+    fig.update_layout(barmode="group", hovermode="closest", bargap=0.35, bargroupgap=0.12)
+    return fig
+
+
+def portfolio_drawdown_chart(drawdown: pd.Series) -> go.Figure:
+    """최고점 대비 하락률 (0% 가 최고점)"""
+    fig = go.Figure(go.Scatter(x=drawdown.index, y=drawdown.values * 100, mode="lines", fill="tozeroy",
+                               line=dict(color=T.NEG, width=1.2), fillcolor="rgba(225,109,121,0.14)",
+                               hovertemplate="%{x|%Y-%m-%d}<br>%{y:.2f}%<extra></extra>"))
+    fig = _base_layout(fig, 220)
+    fig.update_yaxes(title_text="낙폭 (%)", ticksuffix="%")
+    fig.update_layout(showlegend=False, hovermode="x")
+    return fig
+
+
+def allocation_chart(weights: pd.Series, contribution: pd.Series) -> go.Figure:
+    """
+    자산 배분: 비중 vs 위험 기여도 (같은 축, 막대 길이 = 실제 비율 → 왜곡 없음)
+    위험 기여도가 비중보다 길면 그 종목이 '비중보다 많은 위험'을 만들고 있다는 뜻
+    """
+    order = weights.sort_values().index
+    fig = go.Figure()
+    fig.add_trace(go.Bar(y=list(order), x=weights[order] * 100, name="비중", orientation="h", marker_color=T.ACCENT,
+                         hovertemplate="비중 %{x:.1f}%<extra></extra>"))
+    fig.add_trace(go.Bar(y=list(order), x=contribution.reindex(order) * 100, name="위험 기여도", orientation="h",
+                         marker_color=T.ACCENT_2, hovertemplate="위험 기여도 %{x:.1f}%<extra></extra>"))
+    fig = _base_layout(fig, max(220, 44 * len(order) + 90))
+    fig.update_xaxes(title_text="비율 (%)", ticksuffix="%", zeroline=True)
+    fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
+    fig.update_layout(barmode="group", hovermode="closest", bargap=0.3)
+    return fig

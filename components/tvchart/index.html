@@ -10,18 +10,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5/index.css" />
 <style>
   /* 색은 앱 디자인 시스템(ui/theme.py)과 같아요. 파이썬이 보내 준 theme 값으로 chart.js 가 한 번 더 맞춰요. */
-  :root { --bg:#141E30; --bg2:#1A2539; --text:#F5F7FA; --sub:#929FB2; --faint:#5E6B80; --line:#223049; --line2:#1B2740;
-          --up:#39B98A; --down:#E36D75; --accent:#628CFF; }
+  :root { --bg:#131D2D; --bg2:#192438; --text:#F4F6FA; --sub:#A0AEC0; --faint:#69778B; --line:#1F2B40; --line2:#172133;
+          --up:#36B98A; --down:#E16D79; --accent:#638BFF; }
   * { box-sizing: border-box; }
   html, body { margin:0; padding:0; background:transparent; color:var(--text); font-variant-numeric: tabular-nums;
-               font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+               font-family:'Inter Variable', Inter, 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
   #wrap { background:var(--bg); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
   #toolbar { display:flex; gap:6px; align-items:center; padding:7px 8px; border-bottom:1px solid var(--line2); overflow-x:auto; scrollbar-width:none; }
   #toolbar::-webkit-scrollbar { display:none; }
   .grp { display:flex; gap:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; flex:0 0 auto; }
-  .btn { border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 10px;
+  .btn { transition:background-color .18s, color .18s; border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 10px;
          cursor:pointer; white-space:nowrap; border-right:1px solid var(--line2); min-height:32px; }
   .grp .btn:last-child { border-right:none; }
   .btn:hover { color:var(--text); background:var(--bg2); }

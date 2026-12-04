@@ -319,6 +319,19 @@ def case_lab_tab():
     return ok
 
 
+def case_portfolio():
+    """포트폴리오: 예시 구성으로 위험 분석 실행 → VaR · ES 가 나오는지"""
+    go(page="포트폴리오")
+    at.button(key="pf_run").click()
+    at.run()
+    out = at.session_state["pf_result"][0] if "pf_result" in at.session_state else None
+    issues = problems(at)
+    if out is not None:
+        log(f"  VaR95 {out.summary['VaR95']:.2%} · ES95 {out.summary['ES95']:.2%} · 종목 {list(out.assets.index)}")
+    log(f"  문제: {issues or '없음'}")
+    return out is not None and not issues and out.summary["ES95"] >= out.summary["VaR95"]
+
+
 def case_bad_ticker():
     """없는 티커를 넣어도 앱이 멈추지 않고 안내 문구가 나오는지"""
     go("백테스트")
@@ -340,6 +353,7 @@ run_case("6. 보수적 체결 옵션", case_conservative)
 run_case("7. 최적화 탭: 학습/검증 분리 (전략 3종, 2015~2024)", case_validation_tab)
 run_case("8. 최적화 탭: 워크포워드 · 시장 비교", case_walk_forward_and_markets)
 run_case("9. 리스크 탭: VaR · 몬테카를로 · 변동성 타겟팅 · 상관관계", case_risk_tab)
+run_case("10-1. 포트폴리오 위험 분석", case_portfolio)
 run_case("10. 전략 실험실: 규칙 실행 · 예시 · 조건 추가 · 여러 종목", case_lab_tab)
 run_case("11. 없는 티커 → 친절한 안내", case_bad_ticker)
 

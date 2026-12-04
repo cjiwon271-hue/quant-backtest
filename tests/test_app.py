@@ -248,13 +248,13 @@ def case_risk_tab():
 
 
 def case_lab_tab():
-    """전략 실험실: 규칙 실행 · 예시 적용 · 조건 추가 · 여러 종목 실행"""
+    """전략 실험실: 카드 고르기 · 숫자 조절 · 실행 → 직접 만들기로 옮겨 조건 추가 → 여러 종목 실행"""
     at.radio(key="market").set_value("US")
     at.run()
     at.text_input(key="us_ticker").input("AAPL")
     at.run()
     ok = True
-    # 1) 기본 예시(RSI 눌림목 + 200일선)로 기존 전략과 비교
+    # 1) 쉽게 고르기: 기본 카드(눌림목 매수)로 기존 전략과 비교
     at.button(key="lab_run").click()
     at.run()
     out = at.session_state["lab_result"] if "lab_result" in at.session_state else None
@@ -263,18 +263,23 @@ def case_lab_tab():
     if out is not None:
         log(f"  [비교] {list(out.metrics.columns)}")
         log("  [비교] 샤프: " + ", ".join(f"{c.split(' (')[0]} {v:.2f}" for c, v in out.metrics.loc['샤프지수'].items()))
-    # 2) 예시 바꾸기 → 조건 추가 → 실행
-    at.selectbox(key="lab_example").set_value("볼린저 하단 반등 (평균 회귀)")
-    at.button(key="lab_example_btn").click()
+    # 2) 다른 카드 + 슬라이더 → 직접 만들기로 옮겨 조건 추가
+    at.radio(key="lab_tpl").set_value("golden")
+    at.run()
+    at.slider(key="lab_p_golden_short").set_value(10)
+    at.run()
+    at.button(key="lab_to_custom").click()
     at.run()
     ver = at.session_state["lab"]["ver"]
+    rules = at.session_state["lab"]["rules"]
+    ok &= rules["buy"]["conditions"][0]["left"]["period"] == 10
     at.button(key=f"lab{ver}_buy_add").click()
     at.run()
     n_buy = len(at.session_state["lab"]["rules"]["buy"]["conditions"])
-    log(f"  예시 적용 + 조건 추가 → 매수 조건 {n_buy}개")
-    ok &= n_buy == 2
+    log(f"  골든크로스 10일 → 직접 만들기로 옮겨 조건 추가 → 매수 조건 {n_buy}개")
+    ok &= n_buy == 2 and not problems(at)
     # 3) 여러 종목
-    at.radio(key="lab_mode").set_value("② 나스닥 · 코스피 종목에 한 번에")
+    at.segmented_control(key="lab_mode").set_value("여러 종목에 한 번에")
     at.run()
     at.button(key="lab_multi_run").click()
     at.run()
@@ -285,7 +290,8 @@ def case_lab_tab():
         log(f"  [여러 종목] {list(multi.table['종목'])}, 건너뜀 {len(multi.warnings)}개")
     if issues:
         log(f"  문제: {issues}")
-    at.radio(key="lab_mode").set_value("① 기존 전략과 비교 (사이드바 종목)")
+    at.segmented_control(key="lab_mode").set_value("한 종목으로 비교")
+    at.segmented_control(key="lab_how").set_value("쉽게 고르기")
     at.run()
     return ok
 

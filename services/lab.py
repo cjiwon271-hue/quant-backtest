@@ -311,7 +311,7 @@ def verdict(metrics: pd.DataFrame, mine: str, bh: str) -> tuple[str, list[str]]:
     if pd.isna(s_m) or pd.isna(s_b):
         headline = "🤔 비교할 수 있는 결과가 부족해요. 기간을 늘려 보세요."
     elif s_m > s_b and d_m >= d_b:
-        headline = "👍 그냥 들고 있는 것보다 위험 대비 성과가 좋고, 덜 떨어졌어요. 아래 (나) 여러 종목에서도 통하는지 확인해 보세요."
+        headline = "👍 그냥 들고 있는 것보다 위험 대비 성과가 좋고, 덜 떨어졌어요. '여러 종목에 한 번에'로도 통하는지 확인해 보세요."
     elif s_m > s_b:
         headline = "🙂 위험 대비 성과는 더 좋지만, 크게 떨어진 적도 있어요."
     elif d_m > d_b:

@@ -51,7 +51,7 @@ from ui.lab_view import render_lab_tab  # noqa: E402
 from ui.selfcheck_view import render_selfcheck_tab  # noqa: E402
 from ui.market_view import render_market_tab  # noqa: E402
 from ui.style import apply_style, render_app_bar  # noqa: E402
-from ui.guide import backtest_vs_lab, tab_intro  # noqa: E402
+from ui.guide import compare_popover, tab_intro  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 디자인 적용 + 맨 위 앱 이름 줄 (글꼴 · 색 · 카드 모양은 ui/style.py 에서 정해요)
@@ -71,7 +71,6 @@ TABS = ["시세", "백테스트", "전략 실험실", "최적화", "리스크", 
 market_tab, backtest_tab, lab_tab, optimization_tab, risk_tab, selfcheck_tab = st.tabs(TABS)
 
 with market_tab:
-    tab_intro("market")
     try:
         render_market_tab()
     except Exception:
@@ -79,7 +78,8 @@ with market_tab:
         st.error("시세 화면을 그리는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요. (logs/app_errors.txt 에 기록됨)")
 
 with backtest_tab:
-    backtest_vs_lab("backtest")
+    tab_intro("backtest")
+    compare_popover("backtest")
     # 1) 버튼을 눌렀으면 실행
     if run_clicked:
         if settings is None:

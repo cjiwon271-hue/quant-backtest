@@ -9,6 +9,7 @@ tests/test_lab.py : 전략 실험실 규칙 엔진 검증 (가짜 데이터, 인
   6. JSON 저장 → 불러오기 그대로 / 잘못된 파일은 친절한 오류
   7. 기존 전략 비교 · 여러 종목 실행 · 거래량 없는 종목 안내
   8. 규칙을 쉬운 문장으로 풀기 · 결과 한 줄 결론
+  9. '쉽게 고르기' 전략 카드 6개 (규칙이 올바른지, 기존 전략과 같은 결과인지)
 결과는 logs/test_lab_result.txt 에 저장됩니다.
 """
 
@@ -299,6 +300,39 @@ def test_plain_words():
     return ok
 
 
+def test_templates():
+    """전략 카드: 모든 카드가 올바른 규칙을 만들고, 골든크로스 카드 = 기존 이동평균 교차 전략"""
+    from services.lab_templates import TEMPLATES, build_rules, default_params
+    ok = True
+    d = make_data(3)
+    for tid in TEMPLATES:
+        rules = build_rules(tid)
+        clean, errors = lab.validate_rules(rules)
+        good = not errors
+        if d is not None and good:
+            pos = lab.custom_position(d, clean)
+            good &= set(pos.dropna().unique()) <= {0.0, 1.0}
+        ok &= good
+        log(f"  {TEMPLATES[tid]['emoji']} {TEMPLATES[tid]['name']}: {lab.rules_to_text(clean) if not errors else errors} {'✅' if good else '❌'}")
+    # 기본 '눌림목 매수' 카드 = 예시 전략과 같은 조건
+    dip, example = build_rules("dip"), lab.EXAMPLES["RSI 눌림목 + 200일선 위 (추세 속 저가 매수)"]
+    ok &= dip["buy"] == example["buy"] and dip["sell"] == example["sell"]
+    # 짧은 선이 긴 선보다 길면 자동으로 맞춤, 범위 밖 숫자는 범위 안으로
+    g = build_rules("golden", {"short": 50, "long": 30})
+    ok &= g["buy"]["conditions"][0]["right"]["period"] == 55
+    r = build_rules("rsi_simple", {"buy_rsi": 0, "sell_rsi": 999})
+    ok &= r["buy"]["conditions"][0]["right"]["value"] == 10 and r["sell"]["conditions"][0]["right"]["value"] == 90
+    m = build_rules("macd", {"volume": False})
+    ok &= len(m["buy"]["conditions"]) == 1 and len(build_rules("macd")["buy"]["conditions"]) == 2
+    ok &= set(default_params("dip")) == {"buy_rsi", "sell_rsi", "trend"}
+    if d is not None:
+        same = lab.custom_position(d, lab.validate_rules(build_rules("golden", {"short": 20, "long": 60}))[0]) \
+            .equals(moving_average_cross(d["Close"], 20, 60))
+        log(f"  골든크로스 카드 20/60 = 백테스트 탭 이동평균 교차: {same}")
+        ok &= same
+    return ok
+
+
 run_test("0. 백테스트 탭 = 실험실 (같은 설정 같은 결과)", test_same_as_backtest_tab)
 run_test("1. 규칙 엔진 = 기존 전략 (이동평균 교차 · RSI)", test_matches_builtin)
 run_test("2. 사용자 예시: RSI < 30 그리고 종가 > 200일선", test_user_example)
@@ -308,6 +342,7 @@ run_test("5. 미래 엿보기 없음", test_no_lookahead)
 run_test("6. JSON 저장 · 불러오기 · 잘못된 파일", test_json)
 run_test("7. 기존 전략 비교 · 여러 종목 실행", test_runs)
 run_test("8. 쉬운 문장 · 결과 한 줄 결론", test_plain_words)
+run_test("9. 전략 카드 6개", test_templates)
 
 log("\n================ 요약 ================")
 for mark, title in summary:

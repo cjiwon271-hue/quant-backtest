@@ -30,11 +30,39 @@ app.py : 앱의 '시작점'(정문). 실행하기.bat 을 더블클릭하면 이
     그때마다 결과가 사라지지 않도록 st.session_state 에 마지막 결과를 저장해 둡니다.
 """
 
+import sys
 import traceback
+from pathlib import Path
 
 import streamlit as st
 
-import config
+
+# ---------------------------------------------------------------------------
+# 코드가 바뀌었으면 예전에 불러 둔 파일을 잊고 새로 불러오기
+# ---------------------------------------------------------------------------
+# 서버(Streamlit Cloud)는 새 코드를 받아도, 이미 불러 둔 파일을 메모리에 그대로 들고 있을 때가 있어요.
+# 그러면 새로 만든 함수를 못 찾아 ImportError 가 나요. 그래서 프로젝트 파일들의 '마지막 수정 시각'을 비교해서
+# 바뀐 게 있으면 우리 프로젝트 파일만 메모리에서 지우고 다시 불러오게 해요. (라이브러리는 그대로)
+_PROJECT = Path(__file__).resolve().parent
+_OUR_PACKAGES = {"config", "ui", "services", "data", "backtest", "strategies", "verification"}
+
+
+def _code_stamp() -> float:
+    """우리 코드 파일들 중 가장 최근 수정 시각 (venv 같은 큰 폴더는 안 봐서 빠름)"""
+    files = [_PROJECT / "config.py"]
+    for folder in _OUR_PACKAGES - {"config"}:
+        if (_PROJECT / folder).is_dir():
+            files += list((_PROJECT / folder).rglob("*.py"))
+    return max((f.stat().st_mtime for f in files if f.exists()), default=0.0)
+
+
+_stamp = _code_stamp()
+if getattr(st, "_quant_code_stamp", None) != _stamp:
+    for _name in [m for m in sys.modules if m.split(".")[0] in _OUR_PACKAGES]:
+        del sys.modules[_name]
+    st._quant_code_stamp = _stamp
+
+import config  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 페이지 기본 설정 (반드시 다른 st.~ 보다 먼저)

@@ -18,11 +18,12 @@
   html, body { margin:0; padding:0; background:transparent; color:var(--text); font-variant-numeric: tabular-nums;
                font-family:'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
   #wrap { background:var(--bg); border-radius:16px; overflow:hidden; }
-  #toolbar { display:flex; gap:8px; align-items:center; padding:8px 12px; overflow-x:auto; scrollbar-width:none; }
-  #toolbar::-webkit-scrollbar { display:none; }
+  #toolbar { display:flex; flex-wrap:wrap; gap:8px 24px; padding:12px 16px 8px; }
+  #toolbar .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #toolbar .lbl { font-size:12px; color:var(--sub); min-width:52px; }
   .grp { display:flex; gap:2px; background:var(--bg2); padding:2px; border-radius:10px; overflow:hidden; flex:0 0 auto; }
-  .btn { transition:background-color .18s, color .18s; border:none; background:transparent; color:var(--sub); font:600 12px/1 inherit; font-family:inherit; padding:8px 12px;
-         cursor:pointer; white-space:nowrap; border-radius:8px; min-height:32px; }
+  .btn { transition:background-color .18s, color .18s; border:none; background:transparent; color:var(--sub); font:600 14px/1 inherit; font-family:inherit; padding:8px 12px;
+         cursor:pointer; white-space:nowrap; border-radius:8px; min-height:36px; }
   
   .btn:hover { color:var(--text); background:var(--bg2); }
   .btn.on { background:var(--line); color:var(--text); }
@@ -48,7 +49,9 @@
   #msg { padding:48px 16px; text-align:center; color:var(--sub); font-size:14px; display:none; }
   @media (max-width: 500px) {
     #legend .ohlc span { margin-right:6px; }
-    .btn { padding:8px 8px; }
+    #toolbar { gap:8px; padding:12px 12px 8px; }
+    #toolbar .row { width:100%; }
+    .btn { padding:8px 10px; }
   }
 </style>
 </head>

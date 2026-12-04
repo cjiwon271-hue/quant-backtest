@@ -73,6 +73,7 @@ echo ==========================================================
 "venv\Scripts\python.exe" tests\test_portfolio.py
 "venv\Scripts\python.exe" tests\test_portfolio_lab.py
 "venv\Scripts\python.exe" tests\test_options.py
+"venv\Scripts\python.exe" tests\test_chart_time.py
 echo.
 echo ==========================================================
 echo   웹앱 자동 클릭 테스트를 시작합니다. 1~2분 걸려요.

@@ -44,7 +44,33 @@ CHART_PERIODS = {
     "5년": ("10y", "1wk", "%Y-%m-%d", pd.DateOffset(years=5)),
     "전체": ("max", "1mo", "%Y-%m", None),
 }
-INTRADAY_INTERVALS = {"1m", "5m", "30m"}       # 하루 안의 봉 (분봉)
+INTRADAY_INTERVALS = {"1m", "2m", "5m", "15m", "30m", "60m", "90m", "1h"}       # 하루 안의 봉 (분봉 · 시봉)
+
+# 봉 종류(차트 위 칩) → (야후 봉, 받아 둘 기간, 처음 보여줄 봉 개수)
+#   야후 무료 한도: 1분봉 최근 7일 · 15/30분봉 최근 60일 · 1시간봉 최근 2년 → 그 안에서 넉넉히 받아 두고,
+#   처음엔 최근 일부만 보여줘요 (왼쪽으로 끌면 더 예전 봉)
+CHART_INTERVALS = {
+    "1분": ("1m", "5d", 390),        # 처음엔 약 하루치 (정규장 390분)
+    "5분": ("5m", "1mo", 160),       # 약 2일
+    "15분": ("15m", "60d", 130),     # 약 5일
+    "30분": ("30m", "60d", 130),     # 약 10일
+    "1시간": ("60m", "1y", 140),     # 약 1달
+    "일봉": ("1d", "10y", 130),      # 약 6개월
+    "주봉": ("1wk", "max", 104),     # 약 2년
+    "월봉": ("1mo", "max", None),    # 전체
+}
+# 코인(업비트) 봉 종류 → (업비트 봉, 받을 개수, 처음 보여줄 개수, 봉 길이(초))
+CRYPTO_INTERVALS = {
+    "1분": ("minutes/1", 600, 240, 60),
+    "5분": ("minutes/5", 600, 288, 300),
+    "15분": ("minutes/15", 600, 192, 900),
+    "30분": ("minutes/30", 600, 192, 1800),
+    "1시간": ("minutes/60", 600, 168, 3600),
+    "일봉": ("days", 600, 180, 86400),
+    "주봉": ("weeks", 400, 104, 604800),
+    "월봉": ("months", 200, None, 2592000),
+}
+CHART_TZ = "Asia/Seoul"      # 분봉 · 시봉 차트 시간은 모두 한국 시간으로 (미국 주식도)
 
 # 시장별 시간대와 정규장 시간
 MARKET_HOURS = {
@@ -174,15 +200,40 @@ def _download_candles(ticker: str, period: str, interval: str) -> pd.DataFrame:
     return df
 
 
+def to_chart_time(df: pd.DataFrame, market: str, interval: str) -> pd.DataFrame:
+    """
+    분봉 · 시봉 시간을 한국 시간으로 (미국 주식은 뉴욕 시간 → 한국 시간, 서머타임 자동 반영)
+    일봉 이상은 날짜만 의미가 있어서 거래소 날짜 그대로 둬요.
+    ※ 예전에는 미국 분봉이 뉴욕 시각으로 그려져서 화면의 '한국 시각 기준'과 13~14시간 어긋나 보였어요.
+    """
+    if df.empty or interval not in INTRADAY_INTERVALS or market != "US":
+        return df
+    out = df.copy()
+    idx = pd.DatetimeIndex(out.index)
+    if idx.tz is None:
+        idx = idx.tz_localize(MARKET_HOURS["US"]["tz"], ambiguous="NaT", nonexistent="shift_forward")
+    out.index = idx.tz_convert(CHART_TZ).tz_localize(None)
+    return out[out.index.notna()]
+
+
+def chart_spec(key: str) -> tuple[str, str, int | None]:
+    """봉 종류 키(1분 · 일봉 …) 또는 예전 기간 키(1일 · 1년 …) → (야후 봉, 받을 기간, 처음 보여줄 봉 개수)"""
+    if key in CHART_INTERVALS:
+        return CHART_INTERVALS[key]
+    period, interval, _, _ = CHART_PERIODS[key]
+    return interval, period, None
+
+
 def get_candles(ticker: str, period_key: str) -> LoadResult:
     """
     차트용 봉 데이터
-      period_key : CHART_PERIODS 의 키 ("1일", "1주", ... "전체")
-    1일 차트를 장 시작 전에 열면 직전 거래일 분봉이 나와요.
+      period_key : 봉 종류 CHART_INTERVALS 의 키 ("1분", "5분", … "월봉") 또는 예전 기간 키 ("1일" … "전체")
+    분봉 · 시봉 시간은 한국 시간이에요. 장 시작 전에 열면 직전 거래일 분봉이 나와요.
     """
-    period, interval, _, _ = CHART_PERIODS[period_key]
+    interval, period, _ = chart_spec(period_key)
     try:
-        return LoadResult(data=_download_candles(ticker, period, interval), source="yfinance")
+        df = to_chart_time(_download_candles(ticker, period, interval), market_of(ticker), interval)
+        return LoadResult(data=df, source="yfinance")
     except Exception as error:
         # 일봉 이상은 FinanceDataReader 로 한 번 더 시도 (분봉은 예비 출처가 없음)
         if interval not in INTRADAY_INTERVALS:
@@ -197,7 +248,7 @@ def _candles_from_fdr(ticker: str, period: str, interval: str) -> pd.DataFrame |
     try:
         import FinanceDataReader as fdr
         from data.loader import _to_fdr_symbol
-        days = {"1y": 370, "2y": 735, "10y": 3660, "max": 365 * 40}[period]
+        days = {"1y": 370, "2y": 735, "10y": 3660, "max": 365 * 40}.get(period, 3660)
         start = (pd.Timestamp.today() - pd.Timedelta(days=days)).date()
         df = clean_candles(fdr.DataReader(_to_fdr_symbol(ticker), start), market_of(ticker))
         if interval in ("1wk", "1mo"):               # 일봉 → 주봉/월봉으로 묶기
@@ -484,9 +535,17 @@ def _download_upbit_candles(code: str, unit: str, count: int) -> pd.DataFrame:
     return df
 
 
+def crypto_spec(key: str) -> tuple[str, int, int | None, int]:
+    """코인 봉 종류 키 또는 예전 기간 키 → (업비트 봉, 받을 개수, 처음 보여줄 개수, 봉 길이(초))"""
+    if key in CRYPTO_INTERVALS:
+        return CRYPTO_INTERVALS[key]
+    unit, count, visible, sec, _ = CRYPTO_PERIODS[key]
+    return unit, count, visible, sec
+
+
 def get_crypto_candles(code: str, period_key: str) -> LoadResult:
-    """코인 봉: 업비트 → 안 되면 야후(BTC-KRW 등)"""
-    unit, count, _, _, _ = CRYPTO_PERIODS[period_key]
+    """코인 봉: 업비트 → 안 되면 야후(BTC-KRW 등). period_key = 봉 종류(1분 … 월봉) 또는 예전 기간 키"""
+    unit, count, _, _ = crypto_spec(period_key)
     try:
         return LoadResult(data=_download_upbit_candles(code, unit, count), source="업비트")
     except Exception:

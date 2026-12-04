@@ -100,12 +100,13 @@ if (typeof window !== "undefined") (function () {
   }
   const HELP = [
     ["캔들 · 라인 · 영역", "차트 모양이에요. 캔들(봉)은 한 칸마다 시가·고가·저가·종가를 보여 주고, 봉 색은 앱 설정의 등락 색을 따라요 (한국식: 상승 빨강 · 하락 파랑)."],
-    ["5 · 20 · 60 · 120 (이동평균선)", "최근 N개 봉 종가의 평균선이에요. 짧은 선이 긴 선을 위로 뚫으면 '골든크로스'(상승 신호), 아래로 뚫으면 '데드크로스'라고 불러요."],
+    ["5선 · 20선 · 60선 · 120선 (이동평균선)", "최근 N개 봉 종가의 평균선이에요. 짧은 선이 긴 선을 위로 뚫으면 '골든크로스'(상승 신호), 아래로 뚫으면 '데드크로스'라고 불러요."],
     ["볼린저", "20개 봉 평균 ± 2 표준편차의 띠예요. 가격이 띠 위쪽에 닿으면 과열, 아래쪽에 닿으면 과매도로 보는 경우가 많아요."],
     ["RSI", "0~100 사이 힘의 세기예요. 70 이상은 많이 올라서 과열(과매수), 30 이하는 많이 내려서 과매도로 봐요."],
     ["MACD", "짧은 평균(12)과 긴 평균(26)의 차이예요. MACD 선이 시그널 선을 위로 뚫으면 상승 힘이 세지는 신호로 봐요."],
     ["거래량", "그 봉 동안 거래된 주식(코인) 수예요. 가격이 움직일 때 거래량이 크면 그 움직임을 더 믿을 만하다고 봐요."],
-    ["⤢ 맞춤", "확대·이동한 차트를 전체가 보이게 되돌려요."],
+    ["확대 + · 축소 − · 최근으로 · 전체", "최신 봉을 붙잡은 채로 가까이 · 멀리 봐요. '최근으로'는 처음 화면, '전체'는 받아 둔 봉 전부예요."],
+    ["시간", "분봉 · 시봉의 시간은 한국 시간이에요. 미국 주식도 한국 시간으로 바꿔서 그려요."],
     ["조작법", "손가락(마우스)으로 좌우로 끌면 과거로 이동, 두 손가락 벌리기(휠)로 확대, 누르고 있으면 십자선으로 그 시점의 값이 왼쪽 위에 보여요. 화면을 위아래로 쓸면 페이지가 스크롤돼요."],
     ["실시간 · 지연", "'실시간' 표시는 체결될 때마다 바로 움직이는 시세(코인), '지연' 표시는 무료 데이터라 몇 분 늦은 시세(주식)예요."],
   ];
@@ -161,33 +162,57 @@ if (typeof window !== "undefined") (function () {
   function group(items) { const g = document.createElement("div"); g.className = "grp"; items.forEach((i) => g.appendChild(i)); return g; }
   function sep() { const s = document.createElement("div"); s.className = "sep"; return s; }
 
+  // 확대 · 축소: 오른쪽 끝(최신 봉)을 붙잡은 채로 보이는 봉 개수를 줄이거나 늘림
+  function zoom(f) {
+    if (!S.chart || !S.bars.length) return;
+    const ts = S.chart.timeScale(), r = ts.getVisibleLogicalRange();
+    if (!r) return;
+    const width = Math.max(8, Math.min((r.to - r.from) * f, S.bars.length + 8));
+    ts.setVisibleLogicalRange({ from: r.to - width, to: r.to });
+  }
+  function showRecent() {
+    if (!S.chart) return;
+    const n = S.bars.length, vis = S.meta.visibleBars;
+    if (vis && vis < n) S.chart.timeScale().setVisibleLogicalRange({ from: n - vis - 0.5, to: n + 3 });
+    else S.chart.timeScale().fitContent();
+  }
+
+  // 도구막대: 줄마다 이름표(모양 · 확대 · 이동평균 · 보조지표) + 글자 버튼 → 무엇을 누르는지 바로 보이게
+  function row(label, items) {
+    const r = document.createElement("div"); r.className = "row";
+    const l = document.createElement("span"); l.className = "lbl"; l.textContent = label;
+    r.appendChild(l);
+    items.forEach((i) => r.appendChild(i));
+    return r;
+  }
   function drawToolbar() {
     const tb = $("toolbar"); tb.innerHTML = "";
     const u = S.ui;
     const setType = (t) => () => { u.type = t; rebuild(false); drawToolbar(); };
-    tb.appendChild(group([
+    const flag = (name, label, title) => button(label, u[name], title, () => { u[name] = !u[name]; rebuild(false); drawToolbar(); });
+    tb.appendChild(row("모양", [group([
       button("캔들", u.type === "candle", "봉 차트: 시가·고가·저가·종가를 한 칸에", setType("candle")),
       button("라인", u.type === "line", "종가를 이은 선", setType("line")),
       button("영역", u.type === "area", "종가 선 아래를 칠한 차트", setType("area")),
-    ]));
-    tb.appendChild(sep());
-    tb.appendChild(group([5, 20, 60, 120].map((n) => button(String(n), u.mas.includes(n), `${n}개 봉 이동평균선`, () => {
+    ])]));
+    tb.appendChild(row("확대", [group([
+      button("축소 −", false, "더 넓은 기간 보기", () => zoom(1.6)),
+      button("확대 +", false, "더 가까이 보기", () => zoom(0.6)),
+      button("최근으로", false, "처음 화면(최근 봉)으로", showRecent),
+      button("전체", false, "받은 봉 전체 보기", () => S.chart && S.chart.timeScale().fitContent()),
+    ])]));
+    tb.appendChild(row("이동평균", [group([5, 20, 60, 120].map((n) => button(`${n}선`, u.mas.includes(n), `최근 ${n}개 봉 종가 평균선`, () => {
       u.mas = u.mas.includes(n) ? u.mas.filter((m) => m !== n) : u.mas.concat([n]).sort((a, b) => a - b);
       rebuild(false); drawToolbar();
-    }))));
-    tb.appendChild(sep());
-    const flag = (name, label, title) => button(label, u[name], title, () => { u[name] = !u[name]; rebuild(false); drawToolbar(); });
-    tb.appendChild(group([
-      flag("bb", "볼린저", "볼린저밴드 (20, 2)"),
+    })))]));
+    tb.appendChild(row("보조지표", [group([
       flag("vol", "거래량", "거래량 막대"),
+      flag("bb", "볼린저", "볼린저밴드 (20, 2)"),
       flag("rsi", "RSI", "RSI (14): 70 이상 과매수 · 30 이하 과매도"),
       flag("macd", "MACD", "MACD (12, 26, 9)"),
-    ]));
-    tb.appendChild(sep());
-    tb.appendChild(button("⤢ 맞춤", false, "전체 기간이 보이게", () => S.chart && S.chart.timeScale().fitContent(), true));
-    tb.appendChild(button("? 설명", false, "기능 설명 보기", () => {
-      const h = $("help"); h.style.display = h.style.display === "block" ? "none" : "block"; setHeight();
-    }, true));
+    ]), button("설명 보기", $("help").style.display === "block", "버튼과 지표 설명", () => {
+      const h = $("help"); h.style.display = h.style.display === "block" ? "none" : "block"; drawToolbar(); setHeight();
+    }, true)]));
   }
 
   function drawHelp() {

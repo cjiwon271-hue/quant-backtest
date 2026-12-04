@@ -19,7 +19,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from data.realtime import (
-    CHART_PERIODS, CRYPTO_PERIODS, _download_candles, _download_quote, _download_snapshot,
+    CHART_INTERVALS, CRYPTO_INTERVALS, _download_candles, _download_quote, _download_snapshot,
     _download_upbit_candles, _download_upbit_ticker, display_name, get_candles, get_crypto_candles,
     get_crypto_quote, get_market_overview, get_news, get_profile, get_quote, get_snapshot, market_of, market_status,
     search_symbols, yahoo_symbol,
@@ -27,7 +27,7 @@ from data.realtime import (
 from services.error_log import log_error
 from services.market import (
     DEFAULT_WATCHLIST, add_to_watchlist, format_big, format_price, format_volume, parse_watchlist,
-    remove_from_watchlist, trim_to_window, watchlist_to_text,
+    remove_from_watchlist, watchlist_to_text,
 )
 from ui import icons
 from ui import theme as T
@@ -49,8 +49,10 @@ FEATURE_HELP = [
     ("검색", "삼성전자 · 005930 · AAPL · 비트코인을 한 칸에 입력해요."),
     ("색", "한국식은 상승 빨강 · 하락 파랑이에요. 오른쪽 위 '설정'에서 미국식으로 바꿀 수 있어요."),
     ("실시간 · 지연", "코인은 업비트 체결마다 바로 움직여요. 주식은 무료 데이터라 한국 약 20분, 미국 최대 15분 늦어요."),
-    ("기간 칩", "1일(분봉)부터 전체(월봉)까지. 차트를 왼쪽으로 끌면 더 예전 봉도 볼 수 있어요."),
-    ("차트 도구막대", "캔들 · 라인, 이동평균선, 볼린저 · 거래량 · RSI · MACD 를 켜고 꺼요. '? 설명'에 지표 뜻이 있어요."),
+    ("봉 종류", "1분 · 5분 · 15분 · 30분 · 1시간 · 일봉 · 주봉 · 월봉 중에 골라요. 왼쪽으로 끌면 더 예전 봉도 보여요."),
+    ("확대", "차트 위 '확대 +' · '축소 −' 버튼, 두 손가락 벌리기, 마우스 휠로 확대해요. '최근으로'를 누르면 처음 화면으로 돌아가요."),
+    ("시간", "분봉 · 시봉 시간은 모두 한국 시간이에요. 미국 주식도 한국 시간으로 바꿔서 보여줘요."),
+    ("차트 버튼", "모양(캔들 · 라인 · 영역), 이동평균선, 보조지표(볼린저 · 거래량 · RSI · MACD)를 버튼으로 켜고 꺼요. '설명 보기'에 지표 뜻이 있어요."),
     ("차트 설정", "자동 새로고침 간격과 트레이딩뷰 원본 차트(추세선 그리기)를 켜고 꺼요."),
     ("옵션", "미국 주식 · ETF 의 옵션 체인, 시장이 예상하는 변동폭, 전략 8가지의 손익 그래프와 이익 확률을 봐요."),
     ("관심 추가하기", "담은 종목은 '관심' 화면과 홈에 모여요."),
@@ -78,6 +80,12 @@ CSS = """
   .st-key-stockact .stButton > button, .st-key-stockact [data-testid="stPopoverButton"] {
       min-height:40px; border-radius:var(--r-pill) !important; padding:0 16px !important; }
   .st-key-oc_strat [data-testid="stButtonGroup"] > div { flex-wrap:wrap !important; }
+  /* 봉 종류 8개: 핸드폰에서는 4칸 × 2줄로 전부 보이게 (옆으로 밀지 않아도) */
+  @media (max-width: 640px) {
+    .st-key-mk_iv [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-template-columns:repeat(4, 1fr);
+        width:100%; overflow:visible; }
+    .st-key-mk_iv [data-testid="stButtonGroup"] button { padding:0 4px !important; }
+  }
   .st-key-stockact .stButton > button p, .st-key-stockact [data-testid="stPopoverButton"] p { font-size:var(--fs-sub) !important; }
 
   /* 뉴스: 줄 목록 (제목은 두 줄까지만) */
@@ -104,7 +112,7 @@ CSS = """
 # 0) 공통
 # ---------------------------------------------------------------------------
 def _init_state():
-    defaults = {"mk_q": "삼성전자", "mk_period": "1일", "mk_auto": True, "mk_refresh": "10초", "mk_tvwidget": False,
+    defaults = {"mk_q": "삼성전자", "mk_iv": "1분", "mk_auto": True, "mk_refresh": "10초", "mk_tvwidget": False,
                 "mk_sub": "시세", "home_mv": "오른 종목"}
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
@@ -426,8 +434,9 @@ def _live_section(symbol: dict, profile: dict | None):
         if profile and profile.get("name") and market == "US":
             symbol = {**symbol, "name": profile["name"]}
         st.markdown(_stock_hero(symbol, quote, status), unsafe_allow_html=True)
+        st.segmented_control("봉 종류", list(CHART_INTERVALS), key="mk_iv", label_visibility="collapsed",
+                             help="봉 하나가 몇 분 · 하루 · 1주 · 1달인지 골라요")
         _chart(symbol, quote)
-        st.segmented_control("기간", list(CHART_PERIODS), key="mk_period", label_visibility="collapsed")
         st.session_state["_mk_quote"] = quote
     except Exception:
         log_error(traceback.format_exc())
@@ -435,35 +444,38 @@ def _live_section(symbol: dict, profile: dict | None):
 
 
 def _chart(symbol: dict, quote):
-    """트레이딩뷰 엔진 차트. 같은 종목 · 기간이면 끝부분만 고쳐져서 확대가 유지돼요"""
-    period_key = st.session_state.get("mk_period") or "1일"
+    """트레이딩뷰 엔진 차트. 같은 종목 · 봉 종류면 끝부분만 고쳐져서 확대가 유지돼요"""
+    iv_key = st.session_state.get("mk_iv") or "1분"
     ticker = symbol["ticker"]
     market = market_of(ticker)
     if market == "CRYPTO":
-        _, _, visible, interval_sec, _ = CRYPTO_PERIODS[period_key]
-        result = get_crypto_candles(ticker, period_key)
+        _, _, visible, interval_sec = CRYPTO_INTERVALS[iv_key]
+        result = get_crypto_candles(ticker, iv_key)
         intraday = interval_sec < 86400
         live = ({"type": "upbit", "code": ticker, "interval": interval_sec, "tzOffset": 9 * 3600}
                 if result.ok and result.source == "업비트" else None)
-        window = None
     else:
-        _, interval, _, window = CHART_PERIODS[period_key]
-        result = get_candles(ticker, period_key)
-        intraday = interval in ("1m", "5m", "30m")
-        live, visible = None, None
+        interval, _, visible = CHART_INTERVALS[iv_key]
+        result = get_candles(ticker, iv_key)
+        intraday = interval in ("1m", "5m", "15m", "30m", "60m")
+        live = None
     if not result.ok:
         error_state("차트 데이터를 불러오지 못했어요", result.error, icon="wifi-off")
         return
     df = result.data
-    if window is not None:
-        visible = len(trim_to_window(df, window))
+    delay = "실시간" if live else ("약 20분 지연" if market == "KR" else "최대 15분 지연")
     tv_chart(
-        df, data_key=f"{ticker}|{period_key}|{T.mode()}|{T.colors_style()}", title=symbol["name"],
+        df, data_key=f"{ticker}|{iv_key}|{T.mode()}|{T.colors_style()}", title=f"{symbol['name']} · {iv_key}",
         decimals=0 if quote.currency == "KRW" else 2, intraday=intraday,
-        prev_close=quote.prev_close if period_key == "1일" else None, live=live,
-        delay_label="실시간" if live else ("지연 약 20분" if market == "KR" else "지연 최대 15분"),
+        prev_close=quote.prev_close if iv_key in ("1분", "5분") else None, live=live,
+        delay_label=delay + (" · 한국 시간" if intraday else ""),
         visible_bars=visible, key="mk_tvchart",
     )
+    if not df.empty:
+        last = pd.Timestamp(df.index[-1])
+        when = last.strftime("%m/%d %H:%M") if intraday else last.strftime("%Y-%m-%d")
+        st.caption(f"마지막 봉 {when}" + (" (한국 시간)" if intraday else "") +
+                   ("" if live else " · 무료 데이터라 장중에도 몇 분 늦게 따라와요"))
 
 
 def _tradingview_widget(symbol: dict):

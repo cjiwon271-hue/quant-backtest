@@ -3,10 +3,13 @@ data/realtime.py : '시세' 탭에서 쓰는 현재가 · 분봉/일봉 · 기�
 ==========================================================================
 증권 앱의 '현재가 화면'에 필요한 데이터를 야후 파이낸스(yfinance)에서 가져옵니다.
 
-⚠️ 실시간이 아니라 '지연 시세' 예요 (무료 데이터의 한계)
+⚠️ 주식은 실시간이 아니라 '지연 시세' 예요 (무료 데이터의 한계)
     - 미국 주식 : 보통 몇 초 ~ 15분 지연
     - 한국 주식 : 약 20분 지연 (한국거래소 규정상 무료 실시간 시세는 제공되지 않음)
     진짜 실시간 시세 · 호가창 · 주문은 증권사 계좌 + 증권사 API 키가 있어야 해요.
+✅ 코인은 업비트 공개 시세(무료, 가입 필요 없음)를 써서 진짜 실시간이에요.
+    - 과거 봉 · 현재가 : 이 파일에서 업비트 REST API 로 받음 (안 되면 야후 BTC-KRW 로 대신)
+    - 체결 실시간 : 브라우저가 업비트 웹소켓에 직접 연결 (components/tvchart/chart.js)
 
 캐시(cache) 시간
     같은 데이터를 너무 자주 받으면 야후 서버가 막을 수 있어서 짧게 저장해 둡니다.
@@ -56,16 +59,46 @@ OVERVIEW_TICKERS = {
     "나스닥": "^IXIC",
     "S&P500": "^GSPC",
     "원/달러": "KRW=X",
+    "비트코인": "BTC-KRW",
 }
 
 
+# 코인 (업비트 원화 마켓 코드 → 한글 이름)
+CRYPTO_NAMES = {
+    "KRW-BTC": "비트코인", "KRW-ETH": "이더리움", "KRW-XRP": "리플", "KRW-SOL": "솔라나",
+    "KRW-DOGE": "도지코인", "KRW-ADA": "에이다", "KRW-TRX": "트론", "KRW-LINK": "체인링크",
+}
+
+# 코인 차트 기간 → (업비트 봉 종류, 받을 봉 개수, 화면에 보여줄 봉 개수, 봉 하나의 길이(초), x축 형식)
+CRYPTO_PERIODS = {
+    "1일": ("minutes/5", 400, 288, 300, "%H:%M"),
+    "1주": ("minutes/30", 400, 336, 1800, "%m/%d %H:%M"),
+    "1개월": ("minutes/240", 300, 186, 14400, "%m/%d %H:%M"),
+    "3개월": ("days", 400, 92, 86400, "%Y-%m-%d"),
+    "1년": ("days", 600, 365, 86400, "%Y-%m-%d"),
+    "5년": ("weeks", 400, 260, 604800, "%Y-%m-%d"),
+    "전체": ("months", 200, None, 2592000, "%Y-%m"),
+}
+UPBIT = "https://api.upbit.com/v1"
+
+
 def market_of(ticker: str) -> str:
-    """티커로 시장 구분: 005930.KS / 035720.KQ → 'KR', 나머지 → 'US'"""
-    return "KR" if ticker.upper().endswith((".KS", ".KQ")) else "US"
+    """티커로 시장 구분: 005930.KS / 035720.KQ → 'KR', KRW-BTC → 'CRYPTO', 나머지 → 'US'"""
+    t = ticker.upper()
+    if t.startswith("KRW-"):
+        return "CRYPTO"
+    return "KR" if t.endswith((".KS", ".KQ")) else "US"
 
 
 def currency_of(ticker: str) -> str:
-    return "KRW" if market_of(ticker) == "KR" else "USD"
+    return "USD" if market_of(ticker) == "US" else "KRW"
+
+
+def yahoo_symbol(ticker: str) -> str:
+    """업비트 코드 → 야후 코드 (예비용): KRW-BTC → BTC-KRW"""
+    if market_of(ticker) == "CRYPTO":
+        return f"{ticker.split('-')[1]}-KRW"
+    return ticker
 
 
 # ---------------------------------------------------------------------------
@@ -77,8 +110,13 @@ def market_status(market: str, now: datetime | None = None) -> dict:
     돌려주는 값: {"state": "장중"|"장 시작 전"|"장 마감"|"휴장(주말)", "local_time": "15:02", "tz_name": "한국"}
     ※ 공휴일은 따로 알 수 없어서 평일이면 정규장 시간으로만 판단해요.
     """
-    info = MARKET_HOURS[market]
     local = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+    if market == "CRYPTO":                         # 코인은 쉬는 날 없이 24시간 거래
+        if local.tzinfo is None:
+            local = local.tz_localize("UTC")
+        return {"state": "24시간 거래", "local_time": local.tz_convert("Asia/Seoul").strftime("%m/%d %H:%M"),
+                "tz_name": "코인"}
+    info = MARKET_HOURS[market]
     if local.tzinfo is None:
         local = local.tz_localize("UTC")
     local = local.tz_convert(info["tz"])
@@ -101,7 +139,8 @@ def _to_local_naive(index: pd.Index, market: str) -> pd.DatetimeIndex:
     """야후가 준 시간(시간대 포함)을 그 시장의 현지 시각으로 바꾸고 시간대 표시는 뗌"""
     index = pd.DatetimeIndex(index)
     if index.tz is not None:
-        index = index.tz_convert(MARKET_HOURS[market]["tz"]).tz_localize(None)
+        tz = "Asia/Seoul" if market == "CRYPTO" else MARKET_HOURS[market]["tz"]
+        index = index.tz_convert(tz).tz_localize(None)
     return index
 
 
@@ -292,7 +331,11 @@ def get_snapshot(tickers) -> LoadResult:
     if not tickers:
         return LoadResult(data=pd.DataFrame())
     try:
-        return LoadResult(data=_download_snapshot(tickers), source="yfinance")
+        # 코인(KRW-BTC)은 야후 이름(BTC-KRW)으로 받고, 표의 이름표는 원래 코드로 되돌림
+        yahoo = tuple(yahoo_symbol(t) for t in tickers)
+        snap = _download_snapshot(yahoo).copy()
+        snap.index = [tickers[yahoo.index(y)] for y in snap.index]
+        return LoadResult(data=snap, source="yfinance")
     except Exception as error:
         return LoadResult(error=_friendly(", ".join(tickers), error, "시세"))
 
@@ -394,11 +437,102 @@ def get_news(ticker: str, limit: int = 10) -> LoadResult:
         return LoadResult(error=_friendly(ticker, error, "뉴스"))
 
 
+
+# ---------------------------------------------------------------------------
+# 6-2) 코인 (업비트 공개 시세 · 무료 · 가입 필요 없음)
+# ---------------------------------------------------------------------------
+def parse_upbit_candles(items: list) -> pd.DataFrame:
+    """
+    업비트 봉 응답 → Open·High·Low·Close·Volume 표 (한국 시각, 오래된 순)
+    업비트는 최신 봉이 먼저 오고, 시각은 candle_date_time_kst (예: '2026-12-04T10:05:00')
+    """
+    if not items:
+        return pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
+    df = pd.DataFrame({
+        "Open": [i["opening_price"] for i in items], "High": [i["high_price"] for i in items],
+        "Low": [i["low_price"] for i in items], "Close": [i["trade_price"] for i in items],
+        "Volume": [i.get("candle_acc_trade_volume", 0) for i in items],
+    }, index=pd.to_datetime([i["candle_date_time_kst"] for i in items]))
+    return clean_candles(df, "CRYPTO")
+
+
+def _upbit_get(path: str, params: dict):
+    import requests
+    response = requests.get(f"{UPBIT}/{path}", params=params, timeout=6, headers={"accept": "application/json"})
+    response.raise_for_status()
+    return response.json()
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def _download_upbit_candles(code: str, unit: str, count: int) -> pd.DataFrame:
+    """업비트는 한 번에 200개까지라서, 더 필요하면 '이 시각 이전' 으로 여러 번 나눠 받음"""
+    items, to = [], None
+    while len(items) < count:
+        params = {"market": code, "count": min(200, count - len(items))}
+        if to:
+            params["to"] = to
+        page = _upbit_get(f"candles/{unit}", params)
+        if not page:
+            break
+        items.extend(page)
+        to = page[-1]["candle_date_time_utc"] + "Z"            # 가장 오래된 봉 시각 이전부터 다음 묶음
+        if len(page) < params["count"]:
+            break
+    df = parse_upbit_candles(items)
+    if df.empty:
+        raise ValueError("데이터 없음")
+    return df
+
+
+def get_crypto_candles(code: str, period_key: str) -> LoadResult:
+    """코인 봉: 업비트 → 안 되면 야후(BTC-KRW 등)"""
+    unit, count, _, _, _ = CRYPTO_PERIODS[period_key]
+    try:
+        return LoadResult(data=_download_upbit_candles(code, unit, count), source="업비트")
+    except Exception:
+        pass
+    backup = get_candles(yahoo_symbol(code), period_key)
+    if backup.ok:
+        backup.source = "yfinance (업비트 연결 실패로 대신)"
+    return backup
+
+
+def parse_upbit_ticker(item: dict) -> dict:
+    """업비트 현재가 응답 → Quote 에 넣을 값"""
+    return {
+        "price": float(item["trade_price"]), "prev_close": float(item["prev_closing_price"]),
+        "open": item.get("opening_price"), "high": item.get("high_price"), "low": item.get("low_price"),
+        "volume": item.get("acc_trade_volume_24h"), "year_high": item.get("highest_52_week_price"),
+        "year_low": item.get("lowest_52_week_price"), "market_cap": None,
+    }
+
+
+@st.cache_data(ttl=5, show_spinner=False)
+def _download_upbit_ticker(code: str) -> dict:
+    data = _upbit_get("ticker", {"markets": code})
+    if not data:
+        raise ValueError("현재가 없음")
+    return parse_upbit_ticker(data[0])
+
+
+def get_crypto_quote(code: str) -> LoadResult:
+    try:
+        data = _download_upbit_ticker(code)
+        return LoadResult(data=Quote(ticker=code, currency="KRW", **data), source="업비트")
+    except Exception:
+        backup = get_quote(yahoo_symbol(code))
+        if backup.ok:
+            backup.data.ticker = code
+            backup.data.currency = "KRW"
+        return backup
+
 # ---------------------------------------------------------------------------
 # 7) 이름 찾기 · 오류 문구
 # ---------------------------------------------------------------------------
 def display_name(ticker: str) -> str:
-    """005930.KS → '삼성전자', AAPL → 'AAPL' (한국 종목은 종목 목록에서 이름을 찾음)"""
+    """005930.KS → '삼성전자', KRW-BTC → '비트코인', AAPL → 'AAPL' (한국 종목은 종목 목록에서 이름을 찾음)"""
+    if market_of(ticker) == "CRYPTO":
+        return CRYPTO_NAMES.get(ticker.upper(), ticker.upper())
     if market_of(ticker) != "KR":
         return ticker.upper()
     listing = get_korea_listing()

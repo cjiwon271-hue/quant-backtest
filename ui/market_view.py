@@ -23,21 +23,37 @@ import streamlit as st
 
 from data.loader import search_korea_stock
 from data.realtime import (
-    CHART_PERIODS, _download_candles, _download_quote, _download_snapshot,
-    display_name, get_candles, get_market_overview, get_news, get_profile, get_quote, get_snapshot,
-    market_of, market_status,
+    CHART_PERIODS, CRYPTO_NAMES, CRYPTO_PERIODS, _download_candles, _download_quote, _download_snapshot,
+    _download_upbit_candles, _download_upbit_ticker, display_name, get_candles, get_crypto_candles,
+    get_crypto_quote, get_market_overview, get_news, get_profile, get_quote, get_snapshot, market_of, market_status,
+    yahoo_symbol,
 )
 from services.error_log import log_error
-from services.market import (
-    DEFAULT_WATCHLIST, MA_CHOICES, add_indicators, add_to_watchlist, change_color, format_big,
-    format_change, format_price, format_volume, parse_watchlist, remove_from_watchlist, trim_to_window,
-    watchlist_to_text,
-)
-from ui.charts import stock_chart
+import streamlit.components.v1 as components
 
-DELAY_NOTE = {"KR": "약 20분 지연 시세", "US": "최대 15분 지연 시세"}
-REFRESH_CHOICES = {"10초": 10, "30초": 30, "1분": 60}
-INDICATOR_CHOICES = ["볼린저밴드", "RSI", "MACD"]
+from services.market import (
+    DEFAULT_WATCHLIST, add_to_watchlist, change_color, format_big, format_change, format_price,
+    format_volume, parse_watchlist, remove_from_watchlist, trim_to_window, watchlist_to_text,
+)
+from ui.tvchart import tv_chart
+
+DELAY_NOTE = {"KR": "약 20분 지연 시세", "US": "최대 15분 지연 시세", "CRYPTO": "업비트 실시간 시세"}
+REFRESH_CHOICES = {"5초": 5, "10초": 10, "30초": 30, "1분": 60}
+OPEN_STATES = {"장중", "24시간 거래"}
+
+# 기능 설명 (화면 아래 '📖 시세 탭 기능 설명' 에 나와요)
+FEATURE_HELP = [
+    ("시장 지수 띠", "맨 위 카드들. 코스피 · 코스닥 · 나스닥 · S&P500 · 환율 · 비트코인이 오늘 얼마나 올랐는지 한눈에 봐요."),
+    ("시장 고르기", "미국은 티커(AAPL), 한국은 종목명(삼성전자), 코인은 목록에서 골라요."),
+    ("현재가 카드", "지금 가격과 전일 대비 등락이에요. 빨강은 상승, 파랑은 하락. 시가 · 고가 · 저가도 전일 종가보다 높으면 빨강이에요."),
+    ("실시간 · 지연", "코인은 업비트 체결이 들어올 때마다 차트가 바로 움직여요(실시간). 주식은 무료 데이터라 한국 약 20분, 미국 최대 15분 늦어요."),
+    ("기간 버튼", "1일(분봉)부터 전체(월봉)까지. 차트를 왼쪽으로 끌면 더 예전 봉도 볼 수 있어요."),
+    ("차트 도구막대", "차트 위 버튼으로 캔들/라인/영역, 이동평균선(5·20·60·120), 볼린저 · 거래량 · RSI · MACD 를 켜고 꺼요. '? 설명' 을 누르면 지표 뜻이 나와요."),
+    ("자동 새로고침", "장이 열려 있을 때 정한 간격(5초~1분)마다 현재가와 차트를 다시 받아요. 확대해 둔 화면은 그대로 유지돼요."),
+    ("트레이딩뷰 원본 차트", "트레이딩뷰 공식 무료 차트예요. 추세선 그리기 · 지표 100개 이상을 쓸 수 있어요. (한국 종목은 트레이딩뷰가 무료 차트에 제공하지 않아 미국 · 코인만 가능)"),
+    ("관심종목", "⭐ 버튼으로 담아 두고, 표에서 줄을 누르면 그 종목으로 이동해요. 한 달 추이 작은 그래프도 보여요."),
+    ("뉴스 · 기업 정보", "야후 파이낸스의 최신 기사와 PER · PBR · 업종 같은 회사 정보예요."),
+]
 
 CSS = """
 <style>
@@ -77,8 +93,7 @@ CSS = """
 def _init_state():
     defaults = {
         "mk_market": "US", "mk_us": "AAPL", "mk_kr": "삼성전자",
-        "mk_period": "1일", "mk_type": "캔들", "mk_mas": [5, 20], "mk_ind": [],
-        "mk_auto": True, "mk_refresh": "30초",
+        "mk_coin": "KRW-BTC", "mk_period": "1일", "mk_auto": True, "mk_refresh": "10초", "mk_tvwidget": False,
     }
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
@@ -95,7 +110,10 @@ def _save_watchlist(items: list[str]):
 
 def _show_ticker(ticker: str):
     """관심종목 · 버튼에서 종목을 고르면 위쪽 종목 입력칸을 그 종목으로 바꿈 (콜백이라 위젯보다 먼저 실행됨)"""
-    if market_of(ticker) == "KR":
+    if market_of(ticker) == "CRYPTO":
+        st.session_state["mk_market"] = "CRYPTO"
+        st.session_state["mk_coin"] = ticker
+    elif market_of(ticker) == "KR":
         st.session_state["mk_market"] = "KR"
         st.session_state["mk_kr"] = ticker.split(".")[0]      # 6자리 코드로 넣으면 정확히 그 종목이 찾아짐
         st.session_state.pop("mk_kr_pick", None)
@@ -116,7 +134,8 @@ def _overview_strip():
     for name, row in result.data.iterrows():
         if row["price"] is None or pd.isna(row["price"]):
             continue
-        value = f"{row['price']:,.2f}" + ("원" if name == "원/달러" else "")
+        digits = 0 if row["price"] >= 100_000 else 2                 # 비트코인처럼 큰 숫자는 소수점 없이
+        value = f"{row['price']:,.{digits}f}" + ("원" if name in ("원/달러", "비트코인") else "")
         color = change_color(row["change"])
         arrow = "▲" if row["change"] > 0 else ("▼" if row["change"] < 0 else "")
         cards.append(f"<div class='mk-idx'><div class='n'>{name}</div><div class='v'>{value}</div>"
@@ -129,8 +148,17 @@ def _overview_strip():
 # ---------------------------------------------------------------------------
 def _symbol_picker() -> dict | None:
     c1, c2, c3 = st.columns([1.1, 2, 2])
-    market = c1.radio("시장", ["US", "KR"], key="mk_market", horizontal=True,
-                      format_func=lambda m: "미국" if m == "US" else "한국")
+    market = c1.radio("시장", ["US", "KR", "CRYPTO"], key="mk_market", horizontal=True,
+                      format_func=lambda m: {"US": "미국", "KR": "한국", "CRYPTO": "코인"}[m],
+                      help="코인은 업비트 원화 마켓 시세라서 진짜 실시간으로 움직여요.")
+    if market == "CRYPTO":
+        code = c2.selectbox("코인", list(CRYPTO_NAMES), key="mk_coin", accept_new_options=True,
+                            format_func=lambda c: f"{CRYPTO_NAMES.get(c, c)} ({c})",
+                            help="목록에 없으면 업비트 코드를 직접 입력하세요. 예: KRW-SUI")
+        code = (code or "KRW-BTC").strip().upper()
+        if not code.startswith("KRW-"):
+            code = "KRW-" + code
+        return {"ticker": code, "name": CRYPTO_NAMES.get(code, code)}
     if market == "US":
         ticker = c2.text_input("티커", key="mk_us", placeholder="예: AAPL, TSLA, NVDA").strip().upper()
         if not ticker:
@@ -159,7 +187,7 @@ def _quote_header(symbol: dict, quote, status: dict) -> str:
     """현재가 부분 HTML (아래 세부 시세와 한 카드로 묶어서 그려요)"""
     color = change_color(quote.change)
     state = status["state"]
-    state_color = "#00A86B" if state == "장중" else "#8B95A1"
+    state_color = "#00A86B" if state in OPEN_STATES else "#8B95A1"
     market = market_of(symbol["ticker"])
     chip = "" if symbol["name"] == symbol["ticker"] else f"<span class='chip'>{symbol['ticker']}</span>"
     return (
@@ -168,7 +196,7 @@ def _quote_header(symbol: dict, quote, status: dict) -> str:
               <div class='price' style='color:{color}'>{format_price(quote.price, quote.currency)}</div>
               <div class='chg' style='color:{color}'>{format_change(quote.change, quote.change_pct, quote.currency)}</div>
               <div class='meta'><span class='dot' style='background:{state_color}'></span><b style='color:{state_color}'>{status['tz_name']} {state}</b>
-                 · 현지 {status['local_time']} · {DELAY_NOTE[market]} · 갱신 {pd.Timestamp.now(tz='Asia/Seoul').strftime('%H:%M:%S')} (한국 시각)</div>
+                 · {'한국' if market == 'CRYPTO' else '현지'} {status['local_time']} · {DELAY_NOTE[market]} · 갱신 {pd.Timestamp.now(tz='Asia/Seoul').strftime('%H:%M:%S')} (한국 시각)</div>
             </div>"""
     )
 
@@ -188,7 +216,7 @@ def _detail_grid(quote, profile: dict | None) -> str:
     items = [
         ("전일 종가", format_price(prev, cur)), ("시가", colored(quote.open)),
         ("고가", colored(quote.high)), ("저가", colored(quote.low)),
-        ("거래량", format_volume(quote.volume)), ("52주 최고", format_price(quote.year_high, cur)),
+        ("거래량(24시간)" if quote.ticker.upper().startswith("KRW-") else "거래량", format_volume(quote.volume)), ("52주 최고", format_price(quote.year_high, cur)),
         ("52주 최저", format_price(quote.year_low, cur)), ("시가총액", format_big(quote.market_cap, cur)),
     ]
     if profile:                                  # 기업 정보를 받았을 때만 투자 지표 칸을 보여줌 (빈칸만 늘어나지 않게)
@@ -208,7 +236,7 @@ def _live_section(symbol: dict, profile: dict | None):
         ticker = symbol["ticker"]
         market = market_of(ticker)
         status = market_status(market)
-        quote_result = get_quote(ticker)
+        quote_result = get_crypto_quote(ticker) if market == "CRYPTO" else get_quote(ticker)
         if not quote_result.ok:
             st.error(quote_result.error)
             return
@@ -226,30 +254,64 @@ def _live_section(symbol: dict, profile: dict | None):
 
 
 def _chart(symbol: dict, quote):
+    """트레이딩뷰 엔진 차트 (components/tvchart). 같은 종목 · 기간이면 끝부분만 고쳐져서 확대가 유지돼요"""
     period_key = st.session_state.get("mk_period") or "1일"
-    _, interval, date_format, window = CHART_PERIODS[period_key]
-    result = get_candles(symbol["ticker"], period_key)
+    ticker = symbol["ticker"]
+    market = market_of(ticker)
+    if market == "CRYPTO":
+        _, _, visible, interval_sec, _ = CRYPTO_PERIODS[period_key]
+        result = get_crypto_candles(ticker, period_key)
+        intraday = interval_sec < 86400
+        # 업비트에서 받은 봉이면 브라우저가 업비트 웹소켓에 직접 붙어서 체결마다 봉을 움직임
+        live = ({"type": "upbit", "code": ticker, "interval": interval_sec, "tzOffset": 9 * 3600}
+                if result.ok and result.source == "업비트" else None)
+        window = None
+    else:
+        _, interval, _, window = CHART_PERIODS[period_key]
+        result = get_candles(ticker, period_key)
+        intraday = interval in ("1m", "5m", "30m")
+        live, visible = None, None
     if not result.ok:
         st.warning(result.error)
         return
-    indicators = st.session_state.get("mk_ind") or []
-    data = add_indicators(result.data, mas=st.session_state.get("mk_mas") or [],
-                          bollinger="볼린저밴드" in indicators, rsi="RSI" in indicators, macd="MACD" in indicators)
-    data = trim_to_window(data, window)
-    if data.empty:
-        st.info("이 기간에는 거래 데이터가 없어요. 다른 기간을 골라 보세요.")
-        return
-    fig = stock_chart(
-        data, date_format, chart_type=st.session_state.get("mk_type") or "캔들",
-        mas=st.session_state.get("mk_mas") or [], show_bb="볼린저밴드" in indicators,
-        show_rsi="RSI" in indicators, show_macd="MACD" in indicators,
-        prev_close=quote.prev_close if period_key == "1일" else None, currency=quote.currency,
+    df = result.data
+    if window is not None:
+        visible = len(trim_to_window(df, window))        # 앞쪽은 지표 계산용, 화면엔 이 기간만 먼저 보여줌
+    tv_chart(
+        df, data_key=f"{ticker}|{period_key}", title=symbol["name"],
+        decimals=0 if quote.currency == "KRW" else 2, intraday=intraday,
+        prev_close=quote.prev_close if period_key == "1일" else None, live=live,
+        delay_label="실시간" if live else ("지연 약 20분" if market == "KR" else "지연 최대 15분"),
+        visible_bars=visible, key="mk_tvchart",
     )
-    # 폰에서 차트 위를 손가락으로 쓸어도 화면이 위아래로 스크롤되도록 차트 끌기 · 휠 확대는 껐어요
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "scrollZoom": False})
-    unit = {"1m": "1분봉", "5m": "5분봉", "30m": "30분봉", "1d": "일봉", "1wk": "주봉", "1mo": "월봉"}[interval]
-    note = " · 장 시작 전이면 직전 거래일 모습이에요" if period_key == "1일" else ""
-    st.caption(f"{unit} · 봉 {len(data):,}개 · 출처 {result.source}{note} · 차트를 누르면 그 시점의 값이 보여요")
+    unit = "실시간 체결 반영" if live else f"출처 {result.source}"
+    note = " · 장 시작 전이면 직전 거래일 모습이에요" if period_key == "1일" and market != "CRYPTO" else ""
+    st.caption(f"봉 {len(df):,}개 · {unit}{note} · 차트 위 '? 설명' 을 누르면 버튼 뜻이 나와요")
+
+
+def _tradingview_widget(symbol: dict):
+    """트레이딩뷰 공식 무료 차트 위젯 (그리기 도구 · 지표 100개+). 한국 종목은 트레이딩뷰가 위젯에 제공하지 않음"""
+    market = market_of(symbol["ticker"])
+    if market == "KR":
+        st.info("트레이딩뷰 무료 차트는 한국거래소 종목을 지원하지 않아요. 미국 주식이나 코인에서 써 보세요.")
+        return
+    tv_symbol = f"UPBIT:{symbol['ticker'].split('-')[1]}KRW" if market == "CRYPTO" else symbol["ticker"]
+    config_json = (
+        '{"autosize": true, "symbol": "%s", "interval": "D", "timezone": "Asia/Seoul", "theme": "light", '
+        '"style": "1", "locale": "kr", "allow_symbol_change": true, "hide_side_toolbar": false, '
+        '"withdateranges": true, "support_host": "https://www.tradingview.com"}' % tv_symbol
+    )
+    components.html(
+        f"""<div class="tradingview-widget-container" style="height:560px;width:100%">
+              <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
+              <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+              {config_json}
+              </script>
+            </div>""",
+        height=570,
+    )
+    st.caption("트레이딩뷰 공식 무료 위젯이에요. 왼쪽 연필 아이콘으로 추세선을 긋고, 위쪽 'fx 지표'로 지표를 더할 수 있어요. "
+               "주식 시세는 트레이딩뷰도 지연 시세예요.")
 
 
 # ---------------------------------------------------------------------------
@@ -257,27 +319,26 @@ def _chart(symbol: dict, quote):
 # ---------------------------------------------------------------------------
 def _refresh_interval(market: str) -> int | None:
     """자동 새로고침 간격(초). 꺼져 있거나 장이 닫혀 있으면 None (지난번에 고른 설정값을 읽음)"""
-    if not st.session_state.get("mk_auto") or market_status(market)["state"] != "장중":
+    if not st.session_state.get("mk_auto") or market_status(market)["state"] not in OPEN_STATES:
         return None
-    return REFRESH_CHOICES.get(st.session_state.get("mk_refresh"), 30)
+    return REFRESH_CHOICES.get(st.session_state.get("mk_refresh"), 10)
 
 
 def _chart_settings(market: str):
-    """차트 아래 '차트 설정' 상자: 모양 · 이동평균선 · 보조지표 · 자동 새로고침 (평소엔 접혀 있어 화면이 깔끔)"""
-    with st.expander("⚙️ 차트 설정 · 보조지표 · 자동 새로고침"):
-        st.segmented_control("모양", ["캔들", "라인"], key="mk_type")
-        st.pills("이동평균선", MA_CHOICES, key="mk_mas", selection_mode="multi", format_func=lambda n: f"{n}선")
-        st.pills("보조지표", INDICATOR_CHOICES, key="mk_ind", selection_mode="multi")
+    """차트 아래 설정 상자 (평소엔 접혀 있어 화면이 깔끔). 지표 켜고 끄기는 차트 위 도구막대에서 해요"""
+    with st.expander("⚙️ 자동 새로고침 · 트레이딩뷰 원본 차트"):
         c1, c2 = st.columns([1.4, 1])
         auto = c1.toggle("자동 새로고침", key="mk_auto",
-                         help="장이 열려 있을 때만 정해진 간격으로 현재가와 차트를 다시 불러와요.")
+                         help="장이 열려 있을 때만 정한 간격마다 현재가와 차트를 다시 받아요. 코인 차트는 이것과 상관없이 늘 실시간이에요.")
         c2.selectbox("간격", list(REFRESH_CHOICES), key="mk_refresh", label_visibility="collapsed", disabled=not auto)
-        if auto and market_status(market)["state"] != "장중":
+        if auto and market_status(market)["state"] not in OPEN_STATES:
             st.caption("⏸️ 지금은 장이 열려 있지 않아서 자동 새로고침을 쉬고 있어요.")
-        if st.button("🔄 지금 새로고침", key="mk_reload", width="stretch"):
-            _download_quote.clear()
-            _download_candles.clear()
-            _download_snapshot.clear()
+        st.toggle("트레이딩뷰 원본 차트도 보기", key="mk_tvwidget",
+                  help="트레이딩뷰 공식 무료 차트를 아래에 추가로 띄워요. 추세선 그리기와 지표 100개 이상을 쓸 수 있어요. (미국 · 코인만)")
+        if st.button("🔄 지금 새로고침", key="mk_reload", width="stretch", help="저장해 둔 시세를 지우고 바로 다시 받아요."):
+            for cached in (_download_quote, _download_candles, _download_snapshot, _download_upbit_candles,
+                           _download_upbit_ticker):
+                cached.clear()
             st.rerun()
 
 
@@ -315,7 +376,7 @@ def _watchlist_section(symbol: dict):
     snap = result.data
     table = pd.DataFrame({
         "종목": [display_name(t) for t in items],
-        "현재가": [format_price(snap.loc[t, "price"], "KRW" if market_of(t) == "KR" else "USD")
+        "현재가": [format_price(snap.loc[t, "price"], "USD" if market_of(t) == "US" else "KRW")
                   if t in snap.index else "-" for t in items],
         "등락률": [snap.loc[t, "change_pct"] if t in snap.index else None for t in items],
         "한 달 추이": [snap.loc[t, "trend"] if t in snap.index else [] for t in items],
@@ -391,21 +452,30 @@ def render_market_tab():
     market = market_of(ticker)
 
     run_every = _refresh_interval(market)
-    profile_result = get_profile(ticker)
-    profile = profile_result.data if profile_result.ok else None
-    st.session_state["mk_profile_error"] = None if profile_result.ok else profile_result.error
+    if market == "CRYPTO":                               # 코인은 회사가 아니라서 기업 정보가 없음
+        profile = None
+        st.session_state["mk_profile_error"] = "코인은 회사가 아니라서 PER · PBR 같은 기업 정보가 없어요."
+    else:
+        profile_result = get_profile(ticker)
+        profile = profile_result.data if profile_result.ok else None
+        st.session_state["mk_profile_error"] = None if profile_result.ok else profile_result.error
 
     # 자동 새로고침: 이 부분만 run_every 초마다 다시 실행 (None 이면 한 번만)
     st.fragment(run_every=run_every)(_live_section)(symbol, profile)
     _chart_settings(market)
+    if st.session_state.get("mk_tvwidget"):
+        _tradingview_widget(symbol)
 
     watch_tab, news_tab, info_tab = st.tabs(["⭐ 관심종목", "📰 뉴스", "🏢 기업 정보"])
     with watch_tab:
         _watchlist_section(symbol)
     with news_tab:
-        _news_section(ticker)
+        _news_section(yahoo_symbol(ticker))
     with info_tab:
         _profile_section(profile, "KRW" if market == "KR" else "USD")
 
-    st.caption("ℹ️ 호가창 · 실시간 체결 · 주문 기능은 증권사 계좌와 증권사 API 가 있어야 해서 넣지 않았어요. "
+    with st.expander("📖 시세 탭 기능 설명"):
+        for title, text in FEATURE_HELP:
+            st.markdown(f"**{title}** — {text}")
+    st.caption("ℹ️ 호가창 · 주식 실시간 체결 · 주문 기능은 증권사 계좌와 증권사 API 가 있어야 해서 넣지 않았어요. "
                "시세는 야후 파이낸스의 무료 지연 시세예요. 투자 판단은 증권사 앱의 실시간 시세로 확인하세요.")

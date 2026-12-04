@@ -241,6 +241,86 @@ def rules_to_text(rules: dict) -> str:
     return f"{buy} 인 동안 보유 (매도 조건이 없어서 매수 조건이 깨지면 매도)"
 
 
+# 예시 전략마다 '왜 이렇게 사고파는지' 한 줄 설명 (전략 실험실 ① 단계에 보여줌)
+EXAMPLE_NOTES = {
+    "RSI 눌림목 + 200일선 위 (추세 속 저가 매수)":
+        "길게 보면 오르는 중(200일선 위)인데 잠깐 많이 빠졌을 때(RSI 30 아래) 사서, 많이 올랐을 때(RSI 70 위) 팔아요.",
+    "볼린저 하단 반등 (평균 회귀)":
+        "가격이 평소 범위(볼린저 띠) 아래로 떨어지면 '너무 싸졌다'고 보고 사서, 평균(중단)으로 돌아오면 팔아요.",
+    "MACD 골든크로스 + 거래량 증가":
+        "상승 힘이 세지기 시작할 때(MACD 상향돌파) 거래까지 활발하면 사서, 힘이 꺾이면(하향돌파) 팔아요.",
+    "이동평균 교차 20/60 (기존 전략과 똑같이)":
+        "백테스트 탭의 '이동평균 교차' 전략을 규칙으로 똑같이 만든 거예요. 두 탭 결과가 같은지 확인할 때 써요.",
+}
+
+
+def condition_to_korean(cond: dict) -> str:
+    """
+    조건 하나 → 쉬운 문장
+      {'left': RSI(14), 'op': '<', 'right': 30} → 'RSI(14) 값이 30보다 작을 때'
+    (받침에 따라 바뀌는 '이/가' 를 피하려고 '값이' 로 통일)
+    """
+    left, right = operand_text(cond["left"]), operand_text(cond["right"])
+    return {
+        ">": f"{left} 값이 {right}보다 클 때",
+        "<": f"{left} 값이 {right}보다 작을 때",
+        "cross_up": f"{left} 값이 {right} 위로 올라설 때 (상향돌파)",
+        "cross_down": f"{left} 값이 {right} 아래로 내려갈 때 (하향돌파)",
+    }[cond["op"]]
+
+
+def rules_to_steps(rules: dict) -> dict:
+    """규칙 → {'buy': [문장...], 'sell': [문장...], 'buy_join': '모두' , 'sell_note': ...} (화면의 '한눈에 보기' 용)"""
+    def side(block):
+        return [condition_to_korean(c) for c in block["conditions"]]
+    return {
+        "buy": side(rules["buy"]), "buy_join": "아래 조건을 모두 만족하면" if rules["buy"]["logic"] == "AND"
+        else "아래 조건 중 하나라도 만족하면",
+        "sell": side(rules["sell"]), "sell_join": "아래 조건을 모두 만족하면" if rules["sell"]["logic"] == "AND"
+        else "아래 조건 중 하나라도 만족하면",
+    }
+
+
+def verdict(metrics: pd.DataFrame, mine: str, bh: str) -> tuple[str, list[str]]:
+    """
+    결과를 쉬운 말로 요약 → (한 줄 결론, 근거 문장들)
+      metrics : compare_metrics 표 (행 = 지표 이름, 열 = 전략 이름)
+    """
+    def val(name, col):
+        v = metrics.loc[name, col] if name in metrics.index else float("nan")
+        return float(v) if v is not None and pd.notna(v) else float("nan")
+
+    c_m, c_b = val("CAGR", mine), val("CAGR", bh)
+    d_m, d_b = val("MDD", mine), val("MDD", bh)              # MDD 는 음수 (예: -0.25)
+    s_m, s_b = val("샤프지수", mine), val("샤프지수", bh)
+    trades = val("총 거래 횟수", mine)
+    reasons = []
+    if pd.notna(c_m) and pd.notna(c_b):
+        word = "높아요" if c_m > c_b else "낮아요"
+        reasons.append(f"연평균 수익률(CAGR) {c_m:+.1%} — 그냥 사서 들고 있기(Buy & Hold) {c_b:+.1%}보다 {abs(c_m - c_b) * 100:.1f}%p {word}.")
+    if pd.notna(d_m) and pd.notna(d_b):
+        word = "덜 떨어졌어요" if d_m > d_b else "더 떨어졌어요"
+        reasons.append(f"최대 낙폭(MDD) {d_m:.1%} — Buy & Hold {d_b:.1%}보다 {word}.")
+    if pd.notna(s_m) and pd.notna(s_b):
+        word = "좋아요" if s_m > s_b else "나빠요"
+        reasons.append(f"위험 대비 수익(샤프지수) {s_m:.2f} — Buy & Hold {s_b:.2f}보다 {word}.")
+    if pd.notna(trades):
+        note = " 거래가 너무 적어서 우연일 수 있어요." if trades <= 5 else ""
+        reasons.append(f"매수 · 매도를 모두 합쳐 {int(trades)}번 거래했어요.{note}")
+
+    if pd.isna(s_m) or pd.isna(s_b):
+        headline = "🤔 비교할 수 있는 결과가 부족해요. 기간을 늘려 보세요."
+    elif s_m > s_b and d_m >= d_b:
+        headline = "👍 그냥 들고 있는 것보다 위험 대비 성과가 좋고, 덜 떨어졌어요. 아래 (나) 여러 종목에서도 통하는지 확인해 보세요."
+    elif s_m > s_b:
+        headline = "🙂 위험 대비 성과는 더 좋지만, 크게 떨어진 적도 있어요."
+    elif d_m > d_b:
+        headline = "🛡️ 수익은 덜하지만 덜 떨어지는 '방어형' 이에요. 큰 손실이 싫다면 의미가 있어요."
+    else:
+        headline = "🤔 이 종목 · 기간에선 그냥 사서 들고 있는 것보다 나은 점이 뚜렷하지 않아요."
+    return headline, reasons
+
+
 def uses_volume(rules: dict) -> bool:
     """규칙에 거래량 지표가 들어 있는지"""
     return any(side_op["type"] in ("volume", "volume_ma")

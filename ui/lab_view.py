@@ -1,11 +1,14 @@
 """
 ui/lab_view.py : '🧪 전략 실험실' 탭 화면
 ==========================================================================
-화면 구성
-  0. 예시 불러오기 · JSON 파일 불러오기
-  1. 규칙 편집기 : 🟢 매수 규칙 / 🔴 매도 규칙 — 조건 한 줄 = [지표][기간] [크다·작다·돌파] [지표 또는 숫자][기간/값]
-  2. 규칙 요약 문장 + JSON 저장 버튼
-  3. 실행 : ① 기존 전략과 비교 (사이드바 종목)  ② 나스닥 · 코스피 종목에 한 번에
+화면 구성 (위에서 아래로 따라 하면 되게 단계 번호를 붙였어요)
+  맨 위  백테스트 탭과 무엇이 다른지 비교 카드
+  ① 출발점 고르기   : 예시 전략(설명 포함) 적용 또는 저장한 JSON 불러오기
+  ② 매수 조건       : 조건 하나 = [지표][기간] [크다·작다·돌파] [지표 또는 숫자][기간/값] + 쉬운 문장 풀이
+  ③ 매도 조건
+  ④ 내 전략 한눈에  : 규칙을 쉬운 문장으로 + JSON 저장
+  ⑤ 실행하기        : 지금 사이드바 종목 · 기간 표시 → (가) 기존 전략과 비교  (나) 여러 종목에 한 번에
+  결과              : 한 줄 결론 + 근거 문장 → 차트 → 표
 
 Streamlit 에서 '늘었다 줄었다 하는 입력칸'을 다루는 방법
   - 규칙 전체를 st.session_state["lab"]["rules"] 에 보관합니다.
@@ -25,14 +28,17 @@ import config
 from backtest import format_metric
 from services.error_log import log_error
 from services.lab import (
-    DEFAULT_RULES, EXAMPLES, LEFT_TYPES, LOGICS, MAX_CONDITIONS, OPERANDS, OPS, RIGHT_TYPES,
-    LabCompareOutput, LabMultiOutput, default_condition, rules_from_json, rules_to_json, rules_to_text,
-    run_lab_compare, run_lab_multi, validate_rules,
+    DEFAULT_RULES, EXAMPLE_NOTES, EXAMPLES, LEFT_TYPES, LOGICS, MAX_CONDITIONS, OPERANDS, OPS, RIGHT_TYPES,
+    LabCompareOutput, LabMultiOutput, condition_to_korean, default_condition, rules_from_json, rules_to_json,
+    rules_to_steps, rules_to_text, run_lab_compare, run_lab_multi, validate_rules, verdict,
 )
+from ui.guide import backtest_vs_lab
 from services.runner import BacktestSettings, RunnerError
 from ui import charts
 
-MODES = ["① 기존 전략과 비교 (사이드바 종목)", "② 나스닥 · 코스피 종목에 한 번에"]
+MODES = ["(가) 기존 전략과 비교", "(나) 여러 종목에 한 번에"]
+MODE_CAPTIONS = ["사이드바에서 고른 종목 하나로, 내 규칙 vs 기존 전략 3개 vs 그냥 들고 있기",
+                 "같은 규칙을 미국 · 한국 여러 종목에 똑같이 적용해서 꾸준한지 확인"]
 
 
 # ---------------------------------------------------------------------------
@@ -76,28 +82,31 @@ def _operand_widgets(prefix: str, op: dict, types: list, col_type, col_num, show
     return {"type": kind}
 
 
-def _side_editor(side: str, title: str, block: dict, ver: int):
+def _side_editor(side: str, block: dict, ver: int):
     """매수 또는 매도 규칙 편집기. 돌려주는 값: (새 규칙 블록, 삭제할 조건 번호, 추가 버튼 눌림)"""
-    st.markdown(title)
-    logic = st.radio("조건 묶는 방식", list(LOGICS), index=list(LOGICS).index(block["logic"]),
-                     format_func=LOGICS.get, horizontal=True, key=f"lab{ver}_{side}_logic")
+    logic = st.radio("조건이 여러 개일 때", list(LOGICS), index=list(LOGICS).index(block["logic"]),
+                     format_func=LOGICS.get, horizontal=True, key=f"lab{ver}_{side}_logic",
+                     help="모두 만족(AND): 조건이 전부 맞아야 실행 / 하나라도 만족(OR): 하나만 맞아도 실행")
     conditions, delete = [], None
     if not block["conditions"]:
-        st.caption("조건이 없어요." + (" 매도 조건이 없으면 '매수 조건이 맞는 동안만' 보유해요." if side == "sell" else ""))
+        st.caption("조건이 없어요." + (" 매도 조건이 없으면 '매수 조건이 맞는 동안만' 들고 있다가, 깨지면 팔아요." if side == "sell" else ""))
     for i, cond in enumerate(block["conditions"]):
         prefix = f"lab{ver}_{side}_{i}"
-        cols = st.columns([2.2, 1.0, 1.6, 2.2, 1.0, 0.45])
-        first = i == 0
-        left = _operand_widgets(f"{prefix}_L", cond["left"], LEFT_TYPES, cols[0], cols[1], first)
-        op = cols[2].selectbox("조건", list(OPS), index=list(OPS).index(cond["op"]), format_func=OPS.get,
-                               key=f"{prefix}_op", label_visibility="visible" if first else "collapsed")
-        right = _operand_widgets(f"{prefix}_R", cond["right"], RIGHT_TYPES, cols[3], cols[4], first)
-        if first:
-            cols[5].markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-        if cols[5].button("✖", key=f"{prefix}_del", help="이 조건 삭제"):
-            delete = i
-        conditions.append({"left": left, "op": op, "right": right})
-    add = st.button("➕ 조건 추가", key=f"lab{ver}_{side}_add", disabled=len(conditions) >= MAX_CONDITIONS)
+        with st.container(border=True):
+            head, delete_col = st.columns([6, 1])
+            head.markdown(f"**조건 {i + 1}**")
+            if delete_col.button("✖ 삭제", key=f"{prefix}_del", help="이 조건 지우기", width="stretch"):
+                delete = i
+            cols = st.columns([2.2, 1.0, 1.6, 2.2, 1.0])
+            left = _operand_widgets(f"{prefix}_L", cond["left"], LEFT_TYPES, cols[0], cols[1], True)
+            op = cols[2].selectbox("비교", list(OPS), index=list(OPS).index(cond["op"]), format_func=OPS.get,
+                                   key=f"{prefix}_op", help="크다 · 작다: 오늘 값 비교 / 상향돌파: 어제는 아래였는데 오늘 위로 / 하향돌파: 그 반대")
+            right = _operand_widgets(f"{prefix}_R", cond["right"], RIGHT_TYPES, cols[3], cols[4], True)
+            new_cond = {"left": left, "op": op, "right": right}
+            st.caption(f"👉 {condition_to_korean(new_cond)}")
+        conditions.append(new_cond)
+    add = st.button("➕ 조건 추가", key=f"lab{ver}_{side}_add", disabled=len(conditions) >= MAX_CONDITIONS,
+                    help=f"조건은 한쪽에 최대 {MAX_CONDITIONS}개까지")
     return {"logic": logic, "conditions": conditions}, delete, add
 
 
@@ -106,13 +115,16 @@ def _render_editor() -> dict:
     lab = _state()
     ver = lab["ver"]
 
-    # --- 예시 · 파일 불러오기 ---
-    c1, c2, c3 = st.columns([2.2, 0.8, 2.4])
-    example = c1.selectbox("예시 전략", list(EXAMPLES), key="lab_example")
-    c2.markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-    if c2.button("예시 적용", key="lab_example_btn", width="stretch"):
+    # --- ① 출발점: 예시 · 파일 불러오기 ---
+    st.markdown("#### ① 출발점 고르기")
+    st.caption("처음이면 예시 하나를 적용해 보고, 아래 ②·③에서 숫자나 조건을 바꿔 보세요.")
+    c1, c2 = st.columns([3, 1])
+    example = c1.selectbox("예시 전략", list(EXAMPLES), key="lab_example", label_visibility="collapsed")
+    if c2.button("예시 적용", key="lab_example_btn", width="stretch", type="primary"):
         _replace_rules(EXAMPLES[example], ("success", f"예시 '{example}'를 불러왔어요."))
-    uploaded = c3.file_uploader("📂 저장한 전략 불러오기 (JSON)", type=["json"], key="lab_upload")
+    st.caption(f"💡 {EXAMPLE_NOTES.get(example, '')}")
+    with st.expander("📂 저장해 둔 내 전략 불러오기 (JSON 파일)"):
+        uploaded = st.file_uploader("JSON 파일", type=["json"], key="lab_upload", label_visibility="collapsed")
     if uploaded is not None and uploaded.file_id != lab["loaded_file"]:
         lab["loaded_file"] = uploaded.file_id
         rules, errors = rules_from_json(uploaded.getvalue().decode("utf-8", errors="replace"))
@@ -128,11 +140,14 @@ def _render_editor() -> dict:
 
     # --- 편집기 ---
     rules = lab["rules"]
+    st.markdown("#### ② 🟢 언제 살까? (매수 조건)")
+    st.caption("이 조건이 맞은 날의 **다음 날** 사요. (그날 종가를 보고 결정하니까, 실제로는 다음 날 사는 게 현실적이에요)")
+    buy, buy_del, buy_add = _side_editor("buy", rules["buy"], ver)
+    st.markdown("#### ③ 🔴 언제 팔까? (매도 조건)")
+    st.caption("들고 있는 동안 이 조건이 맞으면 **다음 날** 팔아요. 비워 두면 매수 조건이 깨질 때 팔아요.")
+    sell, sell_del, sell_add = _side_editor("sell", rules["sell"], ver)
+    st.markdown("#### ④ 내 전략 한눈에 보기")
     name = st.text_input("전략 이름", value=rules["name"], key=f"lab{ver}_name", max_chars=60)
-    with st.container(border=True):
-        buy, buy_del, buy_add = _side_editor("buy", "🟢 **매수 규칙** — 이 조건이 맞으면 다음 날 매수", rules["buy"], ver)
-    with st.container(border=True):
-        sell, sell_del, sell_add = _side_editor("sell", "🔴 **매도 규칙** — 이 조건이 맞으면 다음 날 매도", rules["sell"], ver)
     new_rules = {"name": name.strip() or "내 전략", "version": 1, "buy": buy, "sell": sell}
     lab["rules"] = new_rules        # 입력칸 값으로 최신화
 
@@ -149,13 +164,26 @@ def _render_editor() -> dict:
 
     # --- 요약 · 저장 ---
     clean, errors = validate_rules(new_rules)
-    c1, c2 = st.columns([4, 1])
     if errors:
-        c1.error(" / ".join(errors))
+        st.error(" / ".join(errors))
     else:
-        c1.info(f"📜 **{clean['name']}** : {rules_to_text(clean)}")
-    c2.download_button("💾 전략 저장 (JSON)", data=rules_to_json(clean), file_name=f"{clean['name']}.json",
-                       mime="application/json", key="lab_download", width="stretch", disabled=bool(errors))
+        steps = rules_to_steps(clean)
+        buy_lines = "".join(f"<li>{t}</li>" for t in steps["buy"]) or "<li>(조건 없음)</li>"
+        sell_part = (f"<div style='margin-top:.5rem'><b style='color:#3182F6'>🔴 팔기</b> — {steps['sell_join']}<ul>"
+                     + "".join(f"<li>{t}</li>" for t in steps["sell"]) + "</ul></div>") if steps["sell"] else \
+            "<div style='margin-top:.5rem'><b style='color:#3182F6'>🔴 팔기</b> — 매수 조건이 더 이상 맞지 않으면</div>"
+        st.markdown(
+            f"""<div style='background:#fff;border-radius:14px;padding:.85rem 1rem;font-size:.9rem;line-height:1.6'>
+                  <div style='font-weight:800;margin-bottom:.3rem'>📜 {clean['name']}</div>
+                  <b style='color:#F04452'>🟢 사기</b> — {steps['buy_join']}<ul style='margin:.1rem 0'>{buy_lines}</ul>
+                  {sell_part}
+                  <div style='color:#8B95A1;font-size:.78rem;margin-top:.4rem'>짧게 쓰면: {rules_to_text(clean)}</div>
+                </div>""",
+            unsafe_allow_html=True,
+        )
+    st.download_button("💾 이 전략 저장하기 (JSON 파일)", data=rules_to_json(clean), file_name=f"{clean['name']}.json",
+                       mime="application/json", key="lab_download", disabled=bool(errors),
+                       help="파일로 저장해 두면 나중에 ①의 '불러오기'로 다시 쓸 수 있어요.")
     return new_rules
 
 
@@ -184,7 +212,13 @@ def _pct(v, signed=True):
 
 
 def _render_compare(rules: dict, settings: BacktestSettings | None):
-    st.caption("사이드바의 **종목 · 기간 · 거래비용 · 보수적 체결** 설정으로 내 전략과 기존 전략 3개(기본 파라미터), Buy & Hold를 비교해요.")
+    if settings is not None:
+        st.markdown(f"<div style='background:#fff;border-radius:12px;padding:.6rem .9rem;font-size:.86rem'>"
+                    f"🎯 시험할 종목 <b>{settings.name}</b> ({settings.ticker}) · 📅 {settings.start} ~ {settings.end} · "
+                    f"💸 거래비용 {settings.cost_rate * 100:.2f}%"
+                    f"<div style='color:#8B95A1;font-size:.76rem'>바꾸려면 왼쪽 사이드바에서 (폰은 왼쪽 위 »)</div></div>",
+                    unsafe_allow_html=True)
+    st.caption("기존 전략 3개는 기본 숫자(이동평균 20/60, 모멘텀 120일, RSI 14)로 함께 돌려서 비교해요.")
     if st.button("🧪 실험 실행", key="lab_run", type="primary"):
         if settings is None:
             st.session_state["lab_error"] = "사이드바에서 종목을 먼저 입력해 주세요."
@@ -204,6 +238,11 @@ def _render_compare(rules: dict, settings: BacktestSettings | None):
 
     mine, bh = out.results[0].name, out.results[-1].name
     m = out.metrics
+    headline, reasons = verdict(m, mine, bh)
+    st.markdown(f"<div style='background:#fff;border-radius:14px;padding:.9rem 1rem;margin:.3rem 0 .6rem;line-height:1.6'>"
+                f"<div style='font-weight:800;font-size:1rem'>{headline}</div>"
+                f"<ul style='margin:.3rem 0 0;font-size:.88rem;color:#333D4B'>"
+                + "".join(f"<li>{r}</li>" for r in reasons) + "</ul></div>", unsafe_allow_html=True)
     chip = "" if out.settings.name == out.settings.ticker else f" <span class='ticker-chip'>{out.settings.ticker}</span>"
     st.markdown(f"### {out.settings.name}{chip}", unsafe_allow_html=True)
     st.caption(f"📜 {rules_to_text(out.rules)}  |  📅 {out.prices.index[0].date()} ~ {out.prices.index[-1].date()}  |  "
@@ -227,7 +266,7 @@ def _render_compare(rules: dict, settings: BacktestSettings | None):
     st.dataframe(table, width="stretch")
     best = m.loc["샤프지수"].drop(bh).astype(float).idxmax() if m.loc["샤프지수"].drop(bh).notna().any() else None
     if best:
-        st.caption(f"🏆 이 종목·기간에서 샤프지수가 가장 높은 전략: **{best}**. 한 종목 결과만으로 판단하지 말고 ②에서 여러 종목으로도 확인해 보세요.")
+        st.caption(f"🏆 이 종목·기간에서 샤프지수가 가장 높은 전략: **{best}**. 한 종목 결과만으로 판단하지 말고 (나) 여러 종목으로도 확인해 보세요.")
 
 
 def _render_multi(rules: dict, settings: BacktestSettings | None):
@@ -281,9 +320,9 @@ def _render_multi(rules: dict, settings: BacktestSettings | None):
 # 탭 전체
 # ---------------------------------------------------------------------------
 def render_lab_tab(settings: BacktestSettings | None):
-    st.markdown("지표와 조건을 골라 **나만의 매수 · 매도 규칙**을 만들고, 기존 전략 · 여러 종목과 비교해 보세요.")
-    st.caption("🧩 예) **RSI(14) < 30 그리고 종가 > 이동평균(200)** 이면 매수 → 오르는 추세 속에서 잠깐 많이 빠졌을 때 사는 전략. "
-               "모든 신호는 다음 날부터 적용돼요 (미래 엿보기 없음).")
+    backtest_vs_lab("lab")
+    st.caption("🧩 순서: ① 예시 고르기 → ② 살 조건 · ③ 팔 조건 다듬기 → ④ 문장으로 확인 → ⑤ 실행. "
+               "모든 신호는 다음 날부터 적용돼서 '미래를 미리 보는' 반칙이 없어요.")
     with st.expander("📖 지표 · 조건 설명과 결과 해석 방법"):
         st.markdown(
             """
@@ -303,8 +342,9 @@ def render_lab_tab(settings: BacktestSettings | None):
             """
         )
     rules = _render_editor()
-    st.divider()
-    mode = st.radio("실행 방법", MODES, key="lab_mode", horizontal=True, label_visibility="collapsed")
+    st.markdown("#### ⑤ 실행하기")
+    mode = st.radio("실행 방법", MODES, key="lab_mode", horizontal=True, label_visibility="collapsed",
+                    captions=MODE_CAPTIONS)
     if mode == MODES[0]:
         _render_compare(rules, settings)
     else:

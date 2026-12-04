@@ -8,6 +8,7 @@ tests/test_lab.py : 전략 실험실 규칙 엔진 검증 (가짜 데이터, 인
   5. 미래 엿보기 없음 (t 일 이후 가격을 조작해도 t 일까지 포지션 불변)
   6. JSON 저장 → 불러오기 그대로 / 잘못된 파일은 친절한 오류
   7. 기존 전략 비교 · 여러 종목 실행 · 거래량 없는 종목 안내
+  8. 규칙을 쉬운 문장으로 풀기 · 결과 한 줄 결론
 결과는 logs/test_lab_result.txt 에 저장됩니다.
 """
 
@@ -275,6 +276,29 @@ def test_same_as_backtest_tab():
     return ok
 
 
+def test_plain_words():
+    """규칙 → 쉬운 문장, 결과 → 한 줄 결론"""
+    ok = True
+    cond = {"left": {"type": "rsi", "period": 14}, "op": "<", "right": {"type": "value", "value": 30}}
+    text = lab.condition_to_korean(cond)
+    ok &= text == "RSI(14) 값이 30보다 작을 때"
+    cross = {"left": {"type": "macd"}, "op": "cross_up", "right": {"type": "macd_signal"}}
+    ok &= "위로 올라설 때" in lab.condition_to_korean(cross)
+    steps = lab.rules_to_steps(lab.EXAMPLES["RSI 눌림목 + 200일선 위 (추세 속 저가 매수)"])
+    ok &= len(steps["buy"]) == 2 and steps["buy_join"].startswith("아래 조건을 모두") and len(steps["sell"]) >= 1
+    ok &= all(name in lab.EXAMPLE_NOTES for name in lab.EXAMPLES)          # 예시마다 설명이 있는지
+    m = pd.DataFrame({"내 전략": [0.12, -0.15, 1.1, 10], "Buy & Hold": [0.10, -0.30, 0.8, 1]},
+                     index=["CAGR", "MDD", "샤프지수", "총 거래 횟수"])
+    head, reasons = lab.verdict(m, "내 전략", "Buy & Hold")
+    ok &= head.startswith("👍") and len(reasons) == 4 and "2.0%p 높아요" in reasons[0] and "덜 떨어졌어요" in reasons[1]
+    m2 = pd.DataFrame({"내 전략": [0.05, -0.10, 0.5, 3], "Buy & Hold": [0.10, -0.30, 0.8, 1]},
+                      index=["CAGR", "MDD", "샤프지수", "총 거래 횟수"])
+    head2, reasons2 = lab.verdict(m2, "내 전략", "Buy & Hold")
+    ok &= head2.startswith("🛡️") and "우연일 수" in reasons2[-1]
+    log(f"  {text} / {head[:20]}… / {head2[:20]}…")
+    return ok
+
+
 run_test("0. 백테스트 탭 = 실험실 (같은 설정 같은 결과)", test_same_as_backtest_tab)
 run_test("1. 규칙 엔진 = 기존 전략 (이동평균 교차 · RSI)", test_matches_builtin)
 run_test("2. 사용자 예시: RSI < 30 그리고 종가 > 200일선", test_user_example)
@@ -283,6 +307,7 @@ run_test("4. 돌파 · AND/OR · 매도 조건 없음 · 매도 우선", test_lo
 run_test("5. 미래 엿보기 없음", test_no_lookahead)
 run_test("6. JSON 저장 · 불러오기 · 잘못된 파일", test_json)
 run_test("7. 기존 전략 비교 · 여러 종목 실행", test_runs)
+run_test("8. 쉬운 문장 · 결과 한 줄 결론", test_plain_words)
 
 log("\n================ 요약 ================")
 for mark, title in summary:

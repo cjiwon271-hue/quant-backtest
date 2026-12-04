@@ -596,3 +596,84 @@ def allocation_chart(weights: pd.Series, contribution: pd.Series) -> go.Figure:
     fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
     fig.update_layout(barmode="group", hovermode="closest", bargap=0.3)
     return fig
+
+
+def frontier_chart(cloud: pd.DataFrame, special: dict) -> go.Figure:
+    """효율적 투자선: 무작위 포트폴리오 점(색 = 샤프지수) + 특별한 포트폴리오 표시"""
+    fig = go.Figure(go.Scattergl(
+        x=cloud["vol"] * 100, y=cloud["ret"] * 100, mode="markers", name="무작위 비중",
+        marker=dict(size=4, color=cloud["sharpe"], colorscale=[[0, T.SURFACE_2], [1, T.ACCENT_2]], opacity=0.55,
+                    colorbar=dict(title=dict(text="샤프", font=dict(size=10, color=T.MUTED)), thickness=8, outlinewidth=0,
+                                  tickfont=dict(size=9, color=T.MUTED))),
+        hovertemplate="변동성 %{x:.1f}% · 기대수익 %{y:.1f}%<extra>무작위 비중</extra>",
+    ))
+    style = {"현재 비중": (T.TEXT, "circle-open", 13), "동일 비중": (T.MUTED, "square", 10),
+             "최소 분산": (T.POS, "diamond", 12), "최대 샤프": (T.WARN, "star", 15), "위험 균형": (T.ACCENT, "triangle-up", 12)}
+    for name, item in special.items():
+        color, symbol, size = style.get(name, (T.TEXT, "circle", 10))
+        fig.add_trace(go.Scatter(
+            x=[item["vol"] * 100], y=[item["ret"] * 100], mode="markers+text", name=name, text=[name],
+            textposition="top center", textfont=dict(size=10, color=color),
+            marker=dict(size=size, color=color, symbol=symbol, line=dict(width=1.5, color=color)),
+            hovertemplate=f"{name}<br>변동성 %{{x:.1f}}% · 기대수익 %{{y:.1f}}% · 샤프 {item['sharpe']:.2f}<extra></extra>",
+        ))
+    fig = _base_layout(fig, 400)
+    fig.update_xaxes(title_text="연변동성 (%)", ticksuffix="%")
+    fig.update_yaxes(title_text="연 기대수익 (%, 과거 평균)", ticksuffix="%")
+    fig.update_layout(hovermode="closest", showlegend=False)
+    return fig
+
+
+def weights_compare_chart(special: dict) -> go.Figure:
+    """포트폴리오별 비중 (같은 종목 = 같은 색, 가로 막대를 쌓아 100%)"""
+    names = list(special)
+    assets = list(next(iter(special.values()))["weights"].index)
+    fig = go.Figure()
+    for i, a in enumerate(assets):
+        fig.add_trace(go.Bar(y=names, x=[special[n]["weights"][a] * 100 for n in names], name=a, orientation="h",
+                             marker_color=T.SERIES[i % len(T.SERIES)],
+                             hovertemplate=f"{a} %{{x:.1f}}%<extra>%{{y}}</extra>"))
+    fig = _base_layout(fig, 60 + 46 * len(names))
+    fig.update_xaxes(title_text="비중 (%)", ticksuffix="%", range=[0, 100])
+    fig.update_yaxes(autorange="reversed", gridcolor="rgba(0,0,0,0)")
+    fig.update_layout(barmode="stack", hovermode="closest", bargap=0.35)
+    return fig
+
+
+def stress_chart(df: pd.DataFrame) -> go.Figure:
+    """시나리오별 포트폴리오 손익 (가로 막대, 손실 빨강 · 이익 초록)"""
+    d = df.iloc[::-1]
+    labels = [f"{r['시나리오']}" for _, r in d.iterrows()]
+    vals = d["포트폴리오"] * 100
+    fig = go.Figure(go.Bar(
+        y=labels, x=vals, orientation="h", marker_color=[T.NEG if v < 0 else T.POS for v in vals],
+        text=[f"{v:+.1f}%" for v in vals], textposition="outside", textfont=dict(size=10, color=T.TEXT_2),
+        customdata=[f"{r['시작']} ~ {r['끝']} · {r['일수']}거래일" for _, r in d.iterrows()],
+        hovertemplate="%{y}<br>%{customdata}<br>%{x:+.2f}%<extra></extra>",
+    ))
+    fig = _base_layout(fig, 70 + 44 * len(d))
+    fig.update_xaxes(title_text="그 구간 포트폴리오 손익 (%)", ticksuffix="%")
+    fig.update_yaxes(gridcolor="rgba(0,0,0,0)")
+    fig.update_layout(showlegend=False, hovermode="closest")
+    return fig
+
+
+def var_backtest_chart(series: pd.DataFrame, level: float) -> go.Figure:
+    """하루 수익률(점) vs 그날의 VaR 선, VaR 를 넘은 날은 빨간 점"""
+    s = series
+    ok, br = s[~s["초과"]], s[s["초과"]]
+    fig = go.Figure()
+    fig.add_trace(go.Scattergl(x=ok.index, y=ok["수익률"] * 100, mode="markers", name="하루 수익률",
+                               marker=dict(size=3, color="rgba(160,174,192,0.45)"),
+                               hovertemplate="%{x|%Y-%m-%d}<br>%{y:+.2f}%<extra></extra>"))
+    fig.add_trace(go.Scattergl(x=br.index, y=br["수익률"] * 100, mode="markers", name="VaR 초과",
+                               marker=dict(size=5, color=T.NEG),
+                               hovertemplate="%{x|%Y-%m-%d}<br>%{y:+.2f}% (VaR 초과)<extra></extra>"))
+    fig.add_trace(go.Scatter(x=s.index, y=-s["VaR"] * 100, mode="lines", name=f"VaR {level:.0%} (직전 250일)",
+                             line=dict(color=T.ACCENT, width=1.4),
+                             hovertemplate="%{x|%Y-%m-%d}<br>VaR −%{customdata:.2f}%<extra></extra>",
+                             customdata=s["VaR"] * 100))
+    fig = _base_layout(fig, 340)
+    fig.update_yaxes(title_text="하루 수익률 (%)", ticksuffix="%")
+    fig.update_layout(hovermode="closest")
+    return fig

@@ -332,6 +332,26 @@ def case_portfolio():
     return out is not None and not issues and out.summary["ES95"] >= out.summary["VaR95"]
 
 
+def case_portfolio_views():
+    """포트폴리오 고급 분석 4가지 화면 + '최소 분산 적용' 버튼"""
+    ok = True
+    for view in ("최적 비중", "스트레스 테스트", "VaR 검증", "1년 시뮬레이션", "대시보드"):
+        at.session_state["pf_view"] = view
+        at.run()
+        issues = problems(at)
+        log(f"  {view}: 차트 {len(at.get('plotly_chart'))}개 · 문제 {issues or '없음'}")
+        ok &= not issues
+    at.session_state["pf_view"] = "최적 비중"
+    at.run()
+    before = at.session_state["pf_result"][0].assets["비중"].round(3).to_dict()
+    at.button(key="pf_apply_최소 분산").click()
+    at.run()
+    after = at.session_state["pf_result"][0].assets["비중"].round(3).to_dict()
+    log(f"  적용 전 {before}\n  적용 후 {after}")
+    ok &= before != after and not problems(at) and at.session_state["pf_view"] == "대시보드"
+    return ok
+
+
 def case_bad_ticker():
     """없는 티커를 넣어도 앱이 멈추지 않고 안내 문구가 나오는지"""
     go("백테스트")
@@ -354,6 +374,7 @@ run_case("7. 최적화 탭: 학습/검증 분리 (전략 3종, 2015~2024)", case
 run_case("8. 최적화 탭: 워크포워드 · 시장 비교", case_walk_forward_and_markets)
 run_case("9. 리스크 탭: VaR · 몬테카를로 · 변동성 타겟팅 · 상관관계", case_risk_tab)
 run_case("10-1. 포트폴리오 위험 분석", case_portfolio)
+run_case("10-2. 포트폴리오 고급 분석", case_portfolio_views)
 run_case("10. 전략 실험실: 규칙 실행 · 예시 · 조건 추가 · 여러 종목", case_lab_tab)
 run_case("11. 없는 티커 → 친절한 안내", case_bad_ticker)
 

@@ -47,7 +47,7 @@ GLOBAL_CSS = f"""
   @media (max-width: 640px) {{
       .block-container, [data-testid="stMainBlockContainer"] {{
           padding-left:1rem !important; padding-right:1rem !important; padding-top:.7rem !important;
-          padding-bottom:6.5rem !important;            /* 아래 고정 메뉴에 가리지 않게 */
+          padding-bottom:5rem !important;              /* 오른쪽 아래 'Manage app' 버튼에 마지막 내용이 가리지 않게 */
       }}
   }}
 
@@ -102,18 +102,18 @@ GLOBAL_CSS = f"""
   }}
   @media (min-width: 641px) and (max-width: 1023px) {{ .rail-foot {{ display:none; }} }}
   @media (max-width: 640px) {{
+      /* 폰: 화면 위쪽에 붙어 따라오는 탭.
+         (화면 아래는 Streamlit 서버의 'Manage app' 버튼이 오른쪽을 가려서 버튼이 안 눌리는 문제가 있어 위로 옮김) */
       .rail-foot {{ display:none; }}
       .st-key-navbar {{
-          position:fixed; left:0; right:0; bottom:0; z-index:999; margin:0; border-bottom:none;
-          background:rgba(13,20,34,.97); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
-          border-top:1px solid {T.LINE}; padding:.25rem .5rem calc(.35rem + env(safe-area-inset-bottom));
+          position:sticky; top:0; z-index:999; margin:0 -1rem {T.SPACE * 2}px; padding:0 .5rem;
+          background:rgba(8,13,24,.96); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+          border-bottom:1px solid {T.LINE};
       }}
       .st-key-navbar [data-testid="stButtonGroup"], .st-key-navbar [data-testid="stButtonGroup"] > div {{ width:100%; }}
-      .st-key-navbar [data-testid="stButtonGroup"] button {{ flex:1 1 0 !important; border-bottom:none !important;
-          border-top:2px solid transparent !important; margin:0; min-height:52px; font-size:.82rem !important; }}
-      .st-key-navbar [data-testid="stButtonGroup"] button[kind$="Active"],
-      .st-key-navbar [data-testid="stButtonGroup"] button[aria-checked="true"],
-      .st-key-navbar [data-testid="stButtonGroup"] button[aria-pressed="true"] {{ border-top-color:{T.ACCENT} !important; }}
+      .st-key-navbar [data-testid="stButtonGroup"] > div {{ overflow:visible !important; }}
+      .st-key-navbar [data-testid="stButtonGroup"] button {{ flex:1 1 0 !important; min-height:48px; font-size:.86rem !important;
+          padding:.5rem .25rem !important; }}
   }}
 
   /* ---------- 3) 공통 부품 ---------- */

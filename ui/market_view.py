@@ -99,8 +99,22 @@ CSS = f"""
   .st-key-watchrows .stButton > button:hover {{ background:{T.SURFACE_2}; }}
   .st-key-watchrows .stButton > button p {{ font-size:.95rem; color:{T.TEXT}; }}
 
+  .mk-idx .spark {{ display:block; width:100%; height:26px; margin-top:.4rem; }}
+  .mv-h {{ font-size:.76rem; color:{T.TEXT_2}; font-weight:600; margin:.2rem 0 .4rem; }}
+  .st-key-mvuprows, .st-key-mvdnrows {{ background:{T.SURFACE}; border:1px solid {T.LINE}; border-radius:{T.RADIUS};
+                                       padding:.15rem 0; gap:0 !important; margin-bottom:{T.SPACE * 1.5}px; }}
+  .st-key-mvuprows [data-testid="stElementContainer"], .st-key-mvdnrows [data-testid="stElementContainer"] {{ margin:0; }}
+  .st-key-mvuprows .stButton > button, .st-key-mvdnrows .stButton > button {{
+      background:transparent; border:none; border-bottom:1px solid {T.LINE_SOFT}; border-radius:0; justify-content:flex-start;
+      text-align:left; min-height:50px; padding:.4rem 1rem; font-weight:500;
+  }}
+  .st-key-mvuprows .stButton > button:hover, .st-key-mvdnrows .stButton > button:hover {{ background:{T.SURFACE_2}; }}
+  .st-key-mvuprows [data-testid="stElementContainer"]:last-child .stButton > button,
+  .st-key-mvdnrows [data-testid="stElementContainer"]:last-child .stButton > button {{ border-bottom:none; }}
+
   /* 뉴스: 줄 목록 */
   .mk-news {{ border-bottom:1px solid {T.LINE_SOFT}; padding:.8rem 0; }}
+  .mk-news:last-child {{ border-bottom:none; }}
   .mk-news a {{ font-weight:500; color:{T.TEXT}; text-decoration:none; line-height:1.5; font-size:.92rem; }}
   .mk-news a:hover {{ color:{T.ACCENT}; }}
   .mk-news .s {{ font-size:.74rem; color:{T.FAINT}; margin-top:.25rem; }}
@@ -162,8 +176,90 @@ def _overview_strip():
         value = f"{row['price']:,.{digits}f}" + ("원" if name in ("원/달러", "비트코인") else "")
         color = change_color(row["change"])
         cards.append(f"<div class='mk-idx'><div class='n'>{name}</div><div class='v'>{value}</div>"
-                     f"<div class='c' style='color:{color}'>{row['change_pct']:+.2%}</div></div>")
+                     f"<div class='c' style='color:{color}'>{row['change_pct']:+.2%}</div>"
+                     f"{sparkline(row.get('trend') or [], color)}</div>")
     st.markdown(f"<div class='mk-strip'>{''.join(cards)}</div>", unsafe_allow_html=True)
+
+
+def sparkline(values: list, color: str, width: int = 110, height: int = 26) -> str:
+    """최근 한 달 종가로 그린 아주 작은 선 그래프 (SVG). 값이 2개 미만이면 빈 칸"""
+    vals = [float(v) for v in values if v is not None and v == v]
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1.0
+    step = width / (len(vals) - 1)
+    pts = " ".join(f"{i * step:.1f},{height - 2 - (v - lo) / span * (height - 4):.1f}" for i, v in enumerate(vals))
+    return (f"<svg class='spark' viewBox='0 0 {width} {height}' preserveAspectRatio='none' aria-hidden='true'>"
+            f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='1.4' vector-effect='non-scaling-stroke'/></svg>")
+
+
+# 홈 '오늘의 움직임' 에서 살펴볼 주요 종목 (한국 · 미국 대형주)
+POPULAR = ["005930.KS", "000660.KS", "373220.KS", "005380.KS", "035420.KS", "035720.KS", "068270.KS",
+           "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "AMD", "AVGO"]
+
+
+def _mover_rows(snap: pd.DataFrame, tickers: list, key_prefix: str):
+    """종목 줄 버튼 목록 (누르면 그 종목 화면으로). 관심종목 목록과 같은 모양"""
+    with st.container(key=f"{key_prefix}rows"):
+        for t in tickers:
+            price = format_price(snap.loc[t, "price"], "USD" if market_of(t) == "US" else "KRW")
+            pct = snap.loc[t, "change_pct"]
+            tone = "green" if pct > 0 else ("red" if pct < 0 else "gray")
+            st.button(f"**{display_name(t)}**　　{price}　:{tone}[{pct:+.2%}]", key=f"{key_prefix}_{t}",
+                      on_click=_show_ticker, args=(t,), width="stretch")
+
+
+def _movers():
+    """주요 종목 중 오늘 많이 오른 3개 · 많이 내린 3개 (실제 시세)"""
+    result = get_snapshot(POPULAR)
+    if not result.ok or result.data.empty:
+        empty_state("오늘의 움직임을 불러오지 못했어요", "잠시 후 다시 열어 보세요.")
+        return
+    snap = result.data.dropna(subset=["change_pct"])
+    ranked = snap.sort_values("change_pct", ascending=False)
+    up = [t for t in ranked.index[:3] if ranked.loc[t, "change_pct"] > 0]
+    down = [t for t in ranked.index[::-1][:3] if ranked.loc[t, "change_pct"] < 0]
+    st.markdown(f"<div class='mv-h'>많이 오른 종목</div>", unsafe_allow_html=True)
+    if up:
+        _mover_rows(snap, up, "mvup")
+    else:
+        st.caption("오늘 오른 종목이 없어요.")
+    st.markdown(f"<div class='mv-h'>많이 내린 종목</div>", unsafe_allow_html=True)
+    if down:
+        _mover_rows(snap, down, "mvdn")
+    else:
+        st.caption("오늘 내린 종목이 없어요.")
+    st.caption(f"한국 · 미국 대형주 {len(snap)}개 기준 · 전일 대비")
+
+
+def _market_news():
+    result = get_news("SPY", limit=6)
+    if not result.ok or not result.data:
+        empty_state("시장 뉴스를 불러오지 못했어요", "잠시 후 다시 열어 보세요.")
+        return
+    html = "".join(
+        f"<div class='mk-news'><a href='{n['link']}' target='_blank'>{n['title']}</a>"
+        f"<div class='s'>{n['publisher']} · {n['time']}</div></div>" for n in result.data
+    )
+    st.markdown(f"<div class='ds-card' style='padding:.2rem 1.1rem'>{html}</div>", unsafe_allow_html=True)
+
+
+def _go(page: str, sub: str | None = None):
+    st.session_state["nav"] = page
+    if sub:
+        st.session_state["research_page"] = sub
+
+
+def _shortcuts():
+    """다른 기능으로 바로 가기 (실제로 그 화면으로 이동)"""
+    c1, c2, c3 = st.columns(3)
+    c1.button("포트폴리오 위험 분석  →", key="go_pf", on_click=_go, args=("포트폴리오",), width="stretch",
+              help="내 종목 · 비중으로 VaR · ES 측정")
+    c2.button("전략 실험실  →", key="go_lab", on_click=_go, args=("투자 연구", "전략 실험실"), width="stretch",
+              help="카드를 골라 매매 규칙을 과거 데이터로 시험")
+    c3.button("백테스트  →", key="go_bt", on_click=_go, args=("투자 연구", "백테스트"), width="stretch",
+              help="기본 전략 3개로 과거 성과 확인")
 
 
 # ---------------------------------------------------------------------------
@@ -446,12 +542,21 @@ def _profile_section(profile: dict | None, currency: str):
 def render_home():
     st.markdown(CSS, unsafe_allow_html=True)
     _init_state()
-    page_header("홈", "오늘 시장 흐름과 관심종목을 한눈에 봐요.")
-    section_title("시장 지수", right="전일 대비")
+    page_header("홈", "오늘 시장 흐름과 관심종목, 많이 움직인 종목을 한눈에 봐요.")
+    section_title("시장 지수", right="전일 대비 · 최근 한 달 추이")
     _overview_strip()
-    section_title("관심종목", right="누르면 종목 화면으로")
-    _watch_rows()
-    _watch_editor()
+    left, right = st.columns([1.15, 1], gap="large")
+    with left:
+        section_title("관심종목", right="누르면 종목 화면으로")
+        _watch_rows()
+        _watch_editor()
+    with right:
+        section_title("오늘의 움직임")
+        _movers()
+    section_title("시장 뉴스", right="Yahoo Finance")
+    _market_news()
+    section_title("바로 가기")
+    _shortcuts()
     st.caption("시세는 무료 데이터예요. 주식은 몇 분 늦고(한국 약 20분 · 미국 최대 15분), 코인은 실시간이에요.")
 
 

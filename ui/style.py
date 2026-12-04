@@ -226,6 +226,12 @@ BASE_CSS = """
       .ds-mrow .ds-info-i { padding:4px 0; }
   }
 
+  /* 구성 비중 막대 (내 자산) */
+  .pf-bar { display:flex; gap:2px; height:8px; border-radius:var(--r-pill); overflow:hidden; margin:-4px 0 0; }
+  .pf-bar i { display:block; height:100%; min-width:4px; }
+  .pf-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; vertical-align:middle; }
+  .st-key-pf_view [data-testid="stButtonGroup"] > div { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }
+
   /* 결론 배너 */
   .ds-banner { display:flex; gap:12px; align-items:flex-start; background:var(--surface); border-radius:var(--r-card); padding:16px 24px;
                font-size:var(--fs-body); font-weight:600; color:var(--text); line-height:1.5; }
@@ -321,14 +327,14 @@ BASE_CSS = """
   [data-testid="stButtonGroup"] button[kind^="pills"] { flex:0 0 auto !important; }
   [data-testid="stButtonGroup"] button[kind^="pills"] p { font-size:var(--fs-sub) !important; font-weight:500 !important; color:inherit !important; white-space:nowrap; }
   /* 밑줄 탭: 화면 안의 '보기 전환' (종목 상세 시세·정보·뉴스·분석 / 내 자산 분석 보기) */
-  .st-key-mk_sub [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_view [data-testid="stButtonGroup"] > div:has(button) {
+  .st-key-mk_sub [data-testid="stButtonGroup"] > div:has(button) {
       background:transparent !important; padding:0 !important; border-radius:0 !important; gap:24px !important;
       box-shadow:inset 0 -1px 0 var(--line); display:flex !important; width:100%; }
-  .st-key-mk_sub [data-testid="stButtonGroup"] button, .st-key-pf_view [data-testid="stButtonGroup"] button {
+  .st-key-mk_sub [data-testid="stButtonGroup"] button {
       padding:0 !important; border-radius:0 !important; min-height:44px; background:transparent !important; }
   .st-key-mk_sub [data-testid="stButtonGroup"] button { flex:1 1 0 !important; }
-  .st-key-mk_sub [data-testid="stButtonGroup"] button p, .st-key-pf_view [data-testid="stButtonGroup"] button p { font-size:var(--fs-body) !important; }
-  .st-key-mk_sub [data-testid="stButtonGroup"] button[kind$="Active"], .st-key-pf_view [data-testid="stButtonGroup"] button[kind$="Active"] {
+  .st-key-mk_sub [data-testid="stButtonGroup"] button p { font-size:var(--fs-body) !important; }
+  .st-key-mk_sub [data-testid="stButtonGroup"] button[kind$="Active"] {
       background:transparent !important; box-shadow:inset 0 -2px 0 var(--text) !important; }
   [data-testid="stButtonGroup"] button[kind="pillsActive"] { background:var(--text) !important; color:var(--bg) !important; }
   @media (max-width: 640px) {

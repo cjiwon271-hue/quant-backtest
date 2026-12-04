@@ -35,13 +35,14 @@ from ui.components import (
     avatar, card, change_badge, empty_state, error_state, esc, hero_html, info_list, list_rows, page_header,
     section_title, sparkline,
 )
+from ui.options_view import render_options
 from ui.tvchart import tv_chart
 
 DELAY_NOTE = {"KR": "약 20분 지연", "US": "최대 15분 지연", "CRYPTO": "실시간"}
 REFRESH_CHOICES = {"5초": 5, "10초": 10, "30초": 30, "1분": 60}
 OPEN_STATES = {"장중", "24시간 거래"}
 QUICK = ["삼성전자", "SK하이닉스", "AAPL", "NVDA", "TSLA", "비트코인"]     # 검색창 아래 '많이 찾는 종목'
-STOCK_TABS = ["시세", "정보", "뉴스", "분석"]
+STOCK_TABS = ["시세", "정보", "뉴스", "옵션", "분석"]
 
 # 기능 설명 (발견 화면 맨 아래 '기능 설명 보기')
 FEATURE_HELP = [
@@ -51,6 +52,7 @@ FEATURE_HELP = [
     ("기간 칩", "1일(분봉)부터 전체(월봉)까지. 차트를 왼쪽으로 끌면 더 예전 봉도 볼 수 있어요."),
     ("차트 도구막대", "캔들 · 라인, 이동평균선, 볼린저 · 거래량 · RSI · MACD 를 켜고 꺼요. '? 설명'에 지표 뜻이 있어요."),
     ("차트 설정", "자동 새로고침 간격과 트레이딩뷰 원본 차트(추세선 그리기)를 켜고 꺼요."),
+    ("옵션", "미국 주식 · ETF 의 옵션 체인, 시장이 예상하는 변동폭, 전략 8가지의 손익 그래프와 이익 확률을 봐요."),
     ("관심 추가하기", "담은 종목은 '관심' 화면과 홈에 모여요."),
 ]
 
@@ -75,6 +77,7 @@ CSS = """
   .st-key-stockact > div { width:auto !important; }
   .st-key-stockact .stButton > button, .st-key-stockact [data-testid="stPopoverButton"] {
       min-height:40px; border-radius:var(--r-pill) !important; padding:0 16px !important; }
+  .st-key-oc_strat [data-testid="stButtonGroup"] > div { flex-wrap:wrap !important; }
   .st-key-stockact .stButton > button p, .st-key-stockact [data-testid="stPopoverButton"] p { font-size:var(--fs-sub) !important; }
 
   /* 뉴스: 줄 목록 (제목은 두 줄까지만) */
@@ -624,6 +627,10 @@ def render_stock():
         _profile_tab(profile, "KRW" if market == "KR" else "USD")
     elif sub == "뉴스":
         _news_tab(yahoo_symbol(ticker))
+    elif sub == "옵션":
+        quote = st.session_state.get("_mk_quote")
+        spot = quote.price if (quote is not None and quote.ticker == ticker) else None
+        render_options(symbol, spot)
     else:
         _analysis_tab(symbol, market)
 

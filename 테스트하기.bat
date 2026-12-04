@@ -72,6 +72,7 @@ echo   포트폴리오 위험 분석 테스트를 시작합니다.
 echo ==========================================================
 "venv\Scripts\python.exe" tests\test_portfolio.py
 "venv\Scripts\python.exe" tests\test_portfolio_lab.py
+"venv\Scripts\python.exe" tests\test_options.py
 echo.
 echo ==========================================================
 echo   웹앱 자동 클릭 테스트를 시작합니다. 1~2분 걸려요.

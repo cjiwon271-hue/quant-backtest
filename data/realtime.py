@@ -599,9 +599,53 @@ def display_name(ticker: str) -> str:
 def _friendly(ticker: str, error: Exception, what: str) -> str:
     text = f"{type(error).__name__}: {error}"
     if any(k in text for k in ("Timeout", "Connection", "resolve", "Max retries", "SSL")):
-        return f"🌐 인터넷 연결 문제로 '{ticker}' {what}을(를) 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+        return f"인터넷 연결 문제로 '{ticker}' {what}을(를) 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
     if "Rate" in text or "Too Many" in text:
-        return f"⏳ 요청이 많아 야후가 잠시 막았어요. 1분쯤 뒤에 다시 시도해 주세요. ({what})"
+        return f"요청이 많아 야후가 잠시 막았어요. 1분쯤 뒤에 다시 시도해 주세요. ({what})"
     if "비어 있음" in text:
-        return f"⏳ 야후가 지금 '{ticker}' {what}을(를) 주지 않고 있어요. 잠시 후 다시 열면 보일 수 있어요."
-    return f"🔍 '{ticker}' {what}을(를) 불러오지 못했어요. 티커가 맞는지 확인해 주세요."
+        return f"야후가 지금 '{ticker}' {what}을(를) 주지 않고 있어요. 잠시 후 다시 열면 보일 수 있어요."
+    return f"'{ticker}' {what}을(를) 불러오지 못했어요. 티커가 맞는지 확인해 주세요."
+
+
+# ---------------------------------------------------------------------------
+# 옵션 체인 (야후 파이낸스 · 미국 주식/ETF 만, 무료라 15분 이상 지연)
+# ---------------------------------------------------------------------------
+@st.cache_data(ttl=600, show_spinner=False)
+def _download_option_expirations(ticker: str) -> list:
+    import yfinance as yf
+    return list(yf.Ticker(ticker).options or [])
+
+
+@st.cache_data(ttl=180, show_spinner=False)
+def _download_option_chain(ticker: str, expiry: str) -> tuple:
+    import yfinance as yf
+    chain = yf.Ticker(ticker).option_chain(expiry)
+    return chain.calls.copy(), chain.puts.copy()
+
+
+def options_supported(ticker: str) -> bool:
+    return market_of(ticker) == "US"
+
+
+def get_option_expirations(ticker: str) -> LoadResult:
+    """만기일 목록 (가까운 순, 'YYYY-MM-DD')"""
+    if not options_supported(ticker):
+        return LoadResult(error="옵션 데이터는 미국 주식 · ETF 만 무료로 받을 수 있어요.")
+    try:
+        exps = _download_option_expirations(ticker)
+        if not exps:
+            return LoadResult(error=f"{ticker} 는 상장된 옵션이 없어요.")
+        return LoadResult(data=exps, source="yfinance")
+    except Exception as error:
+        return LoadResult(error=_friendly(ticker, error, "옵션 만기"))
+
+
+def get_option_chain(ticker: str, expiry: str) -> LoadResult:
+    """(콜 표, 풋 표) — 열: strike · bid · ask · lastPrice · volume · openInterest · impliedVolatility"""
+    try:
+        calls, puts = _download_option_chain(ticker, expiry)
+        if len(calls) == 0 and len(puts) == 0:
+            return LoadResult(error="이 만기는 옵션 호가가 비어 있어요. 다른 만기를 골라 보세요.")
+        return LoadResult(data=(calls, puts), source="yfinance")
+    except Exception as error:
+        return LoadResult(error=_friendly(ticker, error, "옵션 체인"))

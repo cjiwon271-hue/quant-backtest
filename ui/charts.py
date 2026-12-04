@@ -678,3 +678,61 @@ def var_backtest_chart(series: pd.DataFrame, level: float) -> go.Figure:
     fig.update_yaxes(title_text="하루 수익률 (%)", ticksuffix="%")
     fig.update_layout(hovermode="closest")
     return fig
+
+
+# ---------------------------------------------------------------------------
+# 옵션 차트
+# ---------------------------------------------------------------------------
+def iv_smile_chart(chain: pd.DataFrame, spot: float) -> go.Figure:
+    """변동성 스마일: 행사가별 내재변동성 (콜 · 풋), 세로 점선 = 현재가"""
+    fig = go.Figure()
+    for kind, name, color in (("call", "콜", T.SERIES[2]), ("put", "풋", T.SERIES[1])):
+        d = chain[(chain["kind"] == kind) & chain["iv"].notna()]
+        fig.add_trace(go.Scatter(x=d["strike"], y=d["iv"] * 100, mode="lines+markers", name=name,
+                                 line=dict(color=color, width=2), marker=dict(size=5, color=color),
+                                 hovertemplate=f"{name} 행사가 %{{x:g}}<br>IV %{{y:.1f}}%<extra></extra>"))
+    fig.add_vline(x=spot, line=dict(color=T.TEXT_2, width=1, dash="dot"))
+    fig = _base_layout(fig, 300)
+    fig.update_xaxes(title_text="행사가 ($)")
+    fig.update_yaxes(title_text="내재변동성 (%)", ticksuffix="%")
+    return fig
+
+
+def oi_chart(oi: pd.DataFrame, spot: float, pain: float | None = None) -> go.Figure:
+    """행사가별 미결제약정 (콜 위 · 풋 아래로 마주 보는 막대)"""
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=oi.index, y=oi["call"], name="콜", marker_color=T.SERIES[2],
+                         hovertemplate="콜 %{x:g}<br>%{y:,.0f}계약<extra></extra>"))
+    fig.add_trace(go.Bar(x=oi.index, y=-oi["put"], name="풋", marker_color=T.SERIES[1],
+                         customdata=oi["put"], hovertemplate="풋 %{x:g}<br>%{customdata:,.0f}계약<extra></extra>"))
+    fig.add_vline(x=spot, line=dict(color=T.TEXT_2, width=1, dash="dot"))
+    if pain is not None and pain == pain:
+        fig.add_vline(x=pain, line=dict(color=T.ACCENT, width=1.5),
+                      annotation_text=f"맥스페인 {pain:g}", annotation_font=dict(size=12, color=T.ACCENT))
+    fig = _base_layout(fig, 280)
+    fig.update_layout(barmode="relative", bargap=0.25)
+    fig.update_xaxes(title_text="행사가 ($)")
+    fig.update_yaxes(title_text="미결제약정 (계약)", tickformat=",.0f")
+    return fig
+
+
+def payoff_chart(result: dict, spot: float) -> go.Figure:
+    """전략 손익: 만기 손익(굵은 선, 이익 영역 · 손실 영역 색) + 오늘 손익(점선)"""
+    x, y = result["grid"], result["pnl"]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=np.where(y > 0, y, 0), fill="tozeroy", mode="none", fillcolor=T.UP_SOFT,
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(x=x, y=np.where(y < 0, y, 0), fill="tozeroy", mode="none", fillcolor=T.DOWN_SOFT,
+                             hoverinfo="skip", showlegend=False))
+    fig.add_trace(go.Scatter(x=x, y=result["today"], mode="lines", name="오늘 기준", line=dict(color=T.TEXT_2, width=1.5, dash="dot"),
+                             hovertemplate="주가 $%{x:,.2f}<br>오늘 손익 $%{y:,.0f}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name="만기 손익", line=dict(color=T.ACCENT, width=2.5),
+                             hovertemplate="주가 $%{x:,.2f}<br>만기 손익 $%{y:,.0f}<extra></extra>"))
+    fig.add_vline(x=spot, line=dict(color=T.TEXT_2, width=1, dash="dot"), annotation_text="현재가",
+                  annotation_font=dict(size=12, color=T.TEXT_2))
+    for be in result["breakevens"]:
+        fig.add_vline(x=be, line=dict(color=T.LINE, width=1))
+    fig = _base_layout(fig, 340)
+    fig.update_xaxes(title_text="만기 주가 ($)", tickprefix="$")
+    fig.update_yaxes(title_text="손익 ($, 1계약)", tickprefix="$", tickformat=",.0f")
+    return fig

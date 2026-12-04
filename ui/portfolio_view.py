@@ -21,18 +21,19 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
-from data.realtime import search_symbols
+from data.realtime import get_option_chain, get_option_expirations, get_quote, search_symbols
 from services.error_log import log_error
 from services.portfolio import Holding, PortfolioOutput, run_portfolio
 from services.portfolio_lab import (
     compare_portfolios, efficient_frontier, holdings_from_text, holdings_to_text, stress_tests, var_backtest,
 )
+from services import options as opt
 from services.risk import monte_carlo
 from services.runner import RunnerError
 from ui import charts
 from ui import theme as T
 from ui.components import (
-    badge, banner, change_badge, data_table, empty_state, error_state, hero, kpi_grid, page_header, section_title, skeleton,
+    avatar, list_rows, badge, banner, change_badge, data_table, empty_state, error_state, hero, kpi_grid, page_header, section_title, skeleton,
 )
 
 EXAMPLE = pd.DataFrame({"종목": ["삼성전자", "SK하이닉스", "AAPL", "NVDA", "비트코인"], "비중(%)": [30.0, 15.0, 25.0, 15.0, 15.0]})
@@ -121,7 +122,7 @@ def _man(won: float) -> str:
 def _risk_kpis(out: PortfolioOutput):
     s, v0 = out.summary, out.summary["평가금액"]
     period = f"{out.period[0]}~{out.period[1]} · n={out.n_days:,}"
-    section_title("핵심 위험 지표", right="하루 기준 · 손실은 양수")
+    section_title("핵심 위험 지표", right="VaR · ES 는 하루 기준")
     kpi_grid([
         {"label": "VaR 95%", "value": _pct(s["VaR95"]), "unit": "%", "key": True,
          "sub": f"≈ {_man(s['VaR95'] * v0)}", "meta": f"하루 최대 예상 손실 · 역사적 방식 · {period}"},
@@ -134,31 +135,54 @@ def _risk_kpis(out: PortfolioOutput):
     ])
 
 
+CHARTS = ["자산 추이", "낙폭", "수익률 분포", "VaR 비교"]
+
+
+def _composition(out: PortfolioOutput):
+    """구성: 한 줄 비중 막대 + 종목 목록 (비중 · 위험 기여 · 연수익률)"""
+    a = out.assets.sort_values("비중", ascending=False)
+    series = T.SERIES
+    bar = "".join(f"<i style='flex:{w:.4f};background:{series[i % len(series)]}'></i>" for i, w in enumerate(a["비중"]))
+    rows = []
+    for i, (name, r) in enumerate(a.iterrows()):
+        risk = r["위험 기여도"]
+        heavy = math.isfinite(risk) and risk > r["비중"] + 0.05
+        risk_txt = f"위험 기여 {risk * 100:.0f}%" if math.isfinite(risk) else "위험 기여 -"
+        rows.append({
+            "name": name, "lead": avatar(name, color=series[i % len(series)]),
+            "sub": f"{r['시장']} · " + (f"<span style='color:var(--warn)'>{risk_txt}</span>" if heavy else risk_txt),
+            "value": f"{r['비중'] * 100:.1f}%",
+            "change": r["연수익률(CAGR)"] if math.isfinite(r["연수익률(CAGR)"]) else None,
+            "change_text": f"연 {r['연수익률(CAGR)'] * 100:+.1f}%" if math.isfinite(r["연수익률(CAGR)"]) else "-",
+        })
+    section_title("구성", right=f"{len(a)}개 종목 · 노란 글자 = 비중보다 위험이 큰 종목")
+    st.markdown(f"<div class='pf-bar'>{bar}</div>", unsafe_allow_html=True)
+    list_rows(rows, "pfcomp")
+
+
 def _charts(out: PortfolioOutput):
+    """차트는 한 번에 하나만 (고르면 바뀜) — 화면이 덜 복잡하게"""
     s = out.summary
-    c1, c2 = st.columns(2)
-    with c1:
-        section_title("평가금액 추이")
-        st.plotly_chart(charts.portfolio_value_chart(out.value, out.initial_value), width="stretch",
-                        config={"displayModeBar": False})
-    with c2:
-        section_title("하루 수익률 분포", right="진한 막대 = VaR 보다 나쁜 날")
-        st.plotly_chart(charts.return_histogram(out.returns, s["VaR95"], s["ES95"], s["VaR99"]), width="stretch",
-                        config={"displayModeBar": False})
-    c3, c4 = st.columns(2)
-    with c3:
-        section_title("VaR · ES 비교", right="신뢰수준 × 측정 방식")
-        st.plotly_chart(charts.var_comparison_chart(out.var_table), width="stretch", config={"displayModeBar": False})
-    with c4:
-        section_title("낙폭 (Drawdown)")
-        st.plotly_chart(charts.portfolio_drawdown_chart(out.drawdown), width="stretch", config={"displayModeBar": False})
-    section_title("비중과 위험 기여도", right="기여도가 비중보다 크면 위험을 더 만드는 종목")
-    st.plotly_chart(charts.allocation_chart(out.assets["비중"], out.assets["위험 기여도"]), width="stretch",
-                    config={"displayModeBar": False})
+    section_title("차트")
+    st.session_state.setdefault("pf_chart", CHARTS[0])
+    which = st.segmented_control("차트", CHARTS, key="pf_chart", label_visibility="collapsed") or CHARTS[0]
+    if which == "낙폭":
+        fig = charts.portfolio_drawdown_chart(out.drawdown)
+        note = "고점에서 얼마나 내려와 있었는지예요. 가장 깊은 곳이 최대 낙폭이에요."
+    elif which == "수익률 분포":
+        fig = charts.return_histogram(out.returns, s["VaR95"], s["ES95"], s["VaR99"])
+        note = "하루 수익률을 모아 본 그림이에요. 진한 막대가 VaR 보다 나빴던 날이에요."
+    elif which == "VaR 비교":
+        fig = charts.var_comparison_chart(out.var_table)
+        note = "신뢰수준(95 · 99%)과 계산 방식(과거 · 정규분포 · ES)에 따라 위험이 얼마나 달라지는지예요."
+    else:
+        fig = charts.portfolio_value_chart(out.value, out.initial_value)
+        note = "시작 금액이 어떻게 바뀌었는지예요. 점선이 시작 금액이에요."
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    st.caption(note)
 
 
 def _asset_table(out: PortfolioOutput):
-    section_title("종목별 지표", right="원화 기준")
     a = out.assets
     view = pd.DataFrame({
         "종목": a.index, "시장": a["시장"],
@@ -169,21 +193,18 @@ def _asset_table(out: PortfolioOutput):
         "1일 VaR 95%": a["1일 VaR 95%"].map(lambda v: f"{v * 100:.2f}%" if math.isfinite(v) else "-"),
         "상관계수": a["포트폴리오와 상관"].map(lambda v: f"{v:.2f}" if math.isfinite(v) else "-"),
     })
-    data_table(view, title_col="종목", align_left=("시장",))
+    with st.expander("종목별 상세 지표 보기"):
+        data_table(view, title_col="종목", align_left=("시장",))
+        st.plotly_chart(charts.allocation_chart(out.assets["비중"], out.assets["위험 기여도"]), width="stretch",
+                        config={"displayModeBar": False})
+        st.caption("위험 기여도가 비중보다 크면, 비중에 비해 포트폴리오를 더 많이 흔드는 종목이에요.")
 
 
 # ---------------------------------------------------------------------------
 # 고급 분석 보기 (계산: services/portfolio_lab.py)
 # ---------------------------------------------------------------------------
-VIEWS = ["대시보드", "최적 비중", "스트레스 테스트", "VaR 검증", "1년 시뮬레이션"]
-VIEW_DESC = {
-    "대시보드": "지금 구성의 위험을 한눈에 봐요",
-    "최적 비중": "비중만 바꾸면 위험이 어떻게 달라질까요",
-    "스트레스 테스트": "과거 위기 때라면 얼마나 빠졌을까요",
-    "VaR 검증": "VaR 가 실제로 맞았는지 과거로 채점해요",
-    "1년 시뮬레이션": "1년 뒤를 1,000번 시뮬레이션해요",
-}
-
+VIEWS = ["요약", "최적 비중", "위기 테스트", "VaR 검증", "1년 전망", "옵션 헤지"]
+OLD_VIEWS = {"대시보드": "요약", "스트레스 테스트": "위기 테스트", "1년 시뮬레이션": "1년 전망"}
 
 def _cached(name: str, out: PortfolioOutput, fn):
     """분석 결과 하나당 한 번만 계산 (같은 결과에서 보기를 바꿔도 다시 계산하지 않음)"""
@@ -202,7 +223,7 @@ def _apply_weights(weights: pd.Series):
     ss.pop("pf_last", None)
     ss["pf_ver"] = ss.get("pf_ver", 0) + 1
     ss["pf_autorun"] = True
-    ss["pf_view"] = "대시보드"
+    ss["pf_view"] = "요약"
 
 
 def _view_optimize(out: PortfolioOutput):
@@ -314,6 +335,72 @@ def _view_simulation(out: PortfolioOutput):
                "과거의 하루하루를 다시 섞은 결과라 과거에 없던 충격은 반영되지 않아요.")
 
 
+def _hedge_quote(ticker: str, spot_usd: float, floor: float) -> dict | None:
+    """한 종목의 보호 풋 견적 (약 1달 만기 · 현재가 × floor 행사가)"""
+    exps = get_option_expirations(ticker)
+    if not exps.ok:
+        return {"error": exps.error}
+    expiry = opt.pick_expiry(exps.data, 30, 14)
+    chain_res = get_option_chain(ticker, expiry)
+    if not chain_res.ok:
+        return {"error": chain_res.error}
+    T = opt.year_fraction(expiry)
+    chain = opt.clean_chain(*chain_res.data, spot_usd, T)
+    quote = opt.protective_put(chain, spot_usd, floor)
+    if quote is None:
+        return {"error": "풋 가격이 비어 있어요."}
+    return {**quote, "expiry": expiry, "days": opt.days_left(expiry)}
+
+
+def _view_hedge(out: PortfolioOutput):
+    """보호 풋: 미국 종목마다 '이 아래로는 안 잃게' 보험료가 얼마인지"""
+    a = out.assets
+    us = a[a["시장"] == "미국"]
+    st.session_state.setdefault("pf_hedge_floor", "−5% 아래 보호")
+    floor_label = st.segmented_control("보험 시작 지점", ["−5% 아래 보호", "−10% 아래 보호"], key="pf_hedge_floor",
+                                       label_visibility="collapsed") or "−5% 아래 보호"
+    floor = 0.90 if floor_label.startswith("−10") else 0.95
+    if us.empty:
+        empty_state("미국 종목이 없어서 옵션 헤지를 계산할 수 없어요",
+                    "무료 옵션 데이터는 미국 주식 · ETF 만 있어요. 구성에 AAPL · SPY 같은 종목을 넣어 보세요.", icon="shield")
+        return
+    v0 = out.summary["평가금액"]
+    rows, total_cost, covered = [], 0.0, 0.0
+    for name, r in us.iterrows():
+        q = get_quote(r["티커"])
+        if not q.ok:
+            rows.append({"종목": name, "보험료": "-", "만기": "-", "행사가": "-", "현재가": "-", "최악 손실": "-", "비고": "현재가 없음"})
+            continue
+        spot = q.data.price
+        h = _cached(f"hedge_{r['티커']}_{floor}", out, lambda t=r["티커"], s=spot: _hedge_quote(t, s, floor))
+        if not h or "error" in h:
+            rows.append({"종목": name, "보험료": "-", "만기": "-", "행사가": "-", "현재가": "-", "최악 손실": "-",
+                         "비고": (h or {}).get("error", "옵션 없음")[:40]})
+            continue
+        position = v0 * r["비중"]
+        cost = position * h["cost_pct"]
+        total_cost += cost
+        covered += r["비중"]
+        rows.append({"종목": name, "보험료": f"{h['cost_pct']:.2%} · {_man(cost)}", "만기": f"{h['days']}일 뒤",
+                     "행사가": f"${h['strike']:g}", "현재가": f"${spot:,.2f}", "최악 손실": f"{h['max_loss']:+.1%}",
+                     "비고": f"IV {h['iv']:.0%}" if math.isfinite(h["iv"]) else ""})
+    if covered > 0:
+        banner(f"미국 종목을 한 달간 −{int(round((1 - floor) * 100))}% 아래로 지키려면 <b>{_man(total_cost)}</b>이 들어요",
+               tone="info", icon="shield",
+               sub=f"평가금액의 {total_cost / v0:.2%} · 보호되는 비중 {covered:.0%} (국내 · 코인은 옵션 데이터가 없어요)")
+        kpi_grid([
+            {"label": "보험료 합계", "value": _man(total_cost).replace(" 원", ""), "unit": "원", "sub": f"평가금액의 {total_cost / v0:.2%}",
+             "meta": "약 1달 만기 풋 중간가 기준"},
+            {"label": "보호되는 비중", "value": f"{covered * 100:.0f}", "unit": "%", "sub": "미국 종목 비중", "meta": "나머지는 보호 안 됨"},
+            {"label": "1일 VaR 95%", "value": _pct(out.summary["VaR95"]), "unit": "%", "key": True,
+             "sub": f"≈ {_man(out.summary['VaR95'] * v0)}", "meta": "헤지 전 하루 위험"},
+        ])
+    section_title("종목별 보험료", right="보호 풋 = 정한 가격에 팔 수 있는 권리")
+    data_table(pd.DataFrame(rows), title_col="종목", align_left=("비고",))
+    st.caption("보험료는 원화 평가금액 × 풋 가격 비율로 어림했어요(환율 변화 제외). 최악 손실 = 행사가까지 하락 + 보험료. "
+               "야후 무료 옵션 데이터라 15분 이상 늦고, 실제 거래 가격과 다를 수 있어요.")
+
+
 def _methodology():
     with st.expander("측정 방법과 지표 뜻 보기"):
         st.markdown(
@@ -372,19 +459,25 @@ def render_portfolio():
     for message in out.warnings:
         st.caption(f"참고 · {message}")
 
-    ss.setdefault("pf_view", VIEWS[0])
-    view = st.segmented_control("분석 보기", VIEWS, key="pf_view", label_visibility="collapsed") or VIEWS[0]
-    st.markdown(f"<p class='ds-sec-d' style='margin:0 !important'>{VIEW_DESC[view]}</p>", unsafe_allow_html=True)
+    if ss.get("pf_view") in OLD_VIEWS:
+        ss["pf_view"] = OLD_VIEWS[ss["pf_view"]]
+    if ss.get("pf_view") not in VIEWS:
+        ss["pf_view"] = ss.get("_pf_last_view", VIEWS[0])
+    view = st.pills("분석 보기", VIEWS, key="pf_view", label_visibility="collapsed") or VIEWS[0]
+    ss["_pf_last_view"] = view
     if view == "최적 비중":
         _view_optimize(out)
-    elif view == "스트레스 테스트":
+    elif view == "위기 테스트":
         _view_stress(out)
     elif view == "VaR 검증":
         _view_var_backtest(out)
-    elif view == "1년 시뮬레이션":
+    elif view == "1년 전망":
         _view_simulation(out)
+    elif view == "옵션 헤지":
+        _view_hedge(out)
     else:
         _risk_kpis(out)
+        _composition(out)
         _charts(out)
         _asset_table(out)
     _methodology()

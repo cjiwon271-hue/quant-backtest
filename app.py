@@ -111,7 +111,8 @@ _KEEP_PREFIXES = (
     "mk_q", "mk_period", "mk_auto", "mk_refresh", "mk_tvwidget", "mk_sub",     # 종목 화면
     "lab_how", "lab_tpl", "lab_mode", "lab_p_", "lab_us", "lab_kr",            # 전략 실험실
     "research_page", "opt_mode", "risk_mode", "vt_on",
-    "pf_start", "pf_end", "pf_amount", "pf_view", "pf_mc_block",              # 내 자산 (포트폴리오)
+    "pf_start", "pf_end", "pf_amount", "pf_view", "pf_mc_block", "pf_chart", "pf_hedge_floor",   # 내 자산
+    "oc_exp", "oc_view", "oc_strat", "oc_width", "oc_side",                   # 옵션
     "ui_", "home_mv",                                                          # 설정 · 홈
 )
 for _key in list(st.session_state.keys()):

@@ -112,7 +112,7 @@ def badge(text: str, kind: str = "") -> str:
 # ---------------------------------------------------------------------------
 # 목록
 # ---------------------------------------------------------------------------
-def avatar(name: str, size: int = 40) -> str:
+def avatar(name: str, size: int = 40, color: str | None = None) -> str:
     """회사 로고 대신 이니셜 원형 아바타 (이름마다 색이 고정)"""
     name = (name or "?").strip()
     if any("가" <= ch <= "힣" for ch in name[:1]):
@@ -121,7 +121,7 @@ def avatar(name: str, size: int = 40) -> str:
         letters = [c for c in name if c.isalnum()]
         initial = "".join(letters[:2]).upper() or "?"
     series = theme.SERIES
-    color = series[sum(map(ord, name)) % (len(series) - 1)]
+    color = color or series[sum(map(ord, name)) % (len(series) - 1)]
     bg = theme._soft(color, 0.18)
     return (f"<span class='ds-av' style='width:{size}px;height:{size}px;background:{bg};color:{color}'>"
             f"{esc(initial)}</span>")

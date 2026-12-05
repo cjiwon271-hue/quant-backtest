@@ -74,7 +74,7 @@ BASE_CSS = """
       min-height:40px !important; border-radius:var(--r-pill) !important; background:var(--surface) !important; padding:0 16px !important; }
 
   /* 메뉴 공통: 버튼 그룹을 앱 탭처럼 */
-  .st-key-navbar [data-testid="stButtonGroup"] > div { gap:4px !important; flex-wrap:nowrap !important; }
+  .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { gap:4px !important; flex-wrap:nowrap !important; }
   .st-key-navbar [data-testid="stButtonGroup"] button {
       background:transparent !important; border:none !important; box-shadow:none !important; border-radius:var(--r-ctl) !important;
       color:var(--text-2) !important; min-height:44px; display:flex !important; align-items:center; gap:12px;
@@ -89,7 +89,7 @@ BASE_CSS = """
   .st-key-navbar [data-testid="stButtonGroup"] button[aria-checked="true"],
   .st-key-navbar [data-testid="stButtonGroup"] button[aria-pressed="true"] { color:var(--text) !important; background:var(--surface-2) !important; }
   .st-key-navbar [data-testid="stButtonGroup"] button:hover { color:var(--text) !important; }
-  .st-key-navbar [data-testid="stButtonGroup"] > div { background:transparent !important; padding:0 !important; border-radius:0 !important; }
+  .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { background:transparent !important; padding:0 !important; border-radius:0 !important; }
   .rail-brand, .rail-foot { display:none; }
 
   /* 컴퓨터(1024px 이상): 왼쪽 고정 메뉴 · 설정은 오른쪽 위에 떠 있게 (내용이 맨 위부터 시작) */
@@ -102,21 +102,26 @@ BASE_CSS = """
                        background:var(--surface); padding:24px 16px; gap:24px !important; }
       .rail-brand { display:flex; align-items:center; gap:12px; padding:0 8px; }
       .rail-foot { display:block; position:absolute; bottom:24px; left:24px; right:16px; font-size:var(--fs-caption); color:var(--text-2); line-height:1.5; }
-      .st-key-navbar [data-testid="stButtonGroup"] > div { flex-direction:column !important; align-items:stretch !important; }
+      .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { flex-direction:column !important; align-items:stretch !important; }
       .st-key-navbar [data-testid="stButtonGroup"] button { justify-content:flex-start !important; padding:0 12px !important; width:100%; }
       .st-key-navbar [data-testid="stButtonGroup"] button:hover { background:var(--surface-2) !important; }
   }
+  /* 메뉴 버튼이 몇 겹 안에 있든 줄 전체를 쓰게 (실제 Streamlit 은 버튼을 한 겹 더 감싸서, 예전엔 왼쪽에 몰려 붙었음) */
+  .st-key-navbar [data-testid="stButtonGroup"], .st-key-navbar [data-testid="stButtonGroup"] div:has(button) {
+      width:100% !important; max-width:none !important; }
+  .st-key-navbar [data-testid="stButtonGroup"] button { min-width:0 !important; }
   /* 태블릿 · 핸드폰: 위쪽에 붙어 따라오는 탭 (아래 고정 탭바는 Streamlit Cloud 의 'Manage app' 버튼이 가려서 쓰지 않음) */
   @media (max-width: 1023px) {
       .st-key-navbar { position:sticky; top:0; z-index:999; margin:0 -32px; padding:4px 24px;
                        background:var(--overlay); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
-      .st-key-navbar [data-testid="stButtonGroup"], .st-key-navbar [data-testid="stButtonGroup"] > div { width:100%; }
+      .st-key-navbar [data-testid="stButtonGroup"], .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { width:100%; }
+      .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { display:flex !important; flex-wrap:nowrap !important; gap:8px !important; }
       .st-key-navbar [data-testid="stButtonGroup"] button { flex:1 1 0 !important; justify-content:center !important; padding:0 8px !important; }
   }
   @media (max-width: 640px) {
       .st-key-navbar { margin:0 -16px; padding:4px 8px; }
-      .st-key-navbar [data-testid="stButtonGroup"] > div { gap:0 !important; }
-      .st-key-navbar [data-testid="stButtonGroup"] button { flex-direction:column !important; gap:4px; min-height:56px; padding:4px 0 !important; }
+      .st-key-navbar [data-testid="stButtonGroup"] div:has(> button) { gap:4px !important; justify-content:space-between; }
+      .st-key-navbar [data-testid="stButtonGroup"] button { flex-direction:column !important; gap:4px; min-height:60px; padding:8px 0 !important; }
       .st-key-navbar [data-testid="stButtonGroup"] button p { font-size:var(--fs-caption) !important; }
       .st-key-navbar [data-testid="stButtonGroup"] button[kind$="Active"],
       .st-key-navbar [data-testid="stButtonGroup"] button[aria-checked="true"],
@@ -230,7 +235,28 @@ BASE_CSS = """
   .pf-bar { display:flex; gap:2px; height:8px; border-radius:var(--r-pill); overflow:hidden; margin:-4px 0 0; }
   .pf-bar i { display:block; height:100%; min-width:4px; }
   .pf-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; vertical-align:middle; }
-  .st-key-pf_view [data-testid="stButtonGroup"] > div { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }
+  .st-key-pf_view [data-testid="stButtonGroup"] div:has(> button) { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }
+
+  /* 내 자산 구성 입력: 한 줄 = [종목 | 비중 % | 빼기] */
+  .pf-head { display:flex; gap:8px; font-size:var(--fs-caption); color:var(--text-2); padding:0 4px; margin-bottom:-8px; }
+  .pf-head span:nth-child(1) { flex:1 1 auto; } .pf-head span:nth-child(2) { flex:0 0 104px; text-align:right; padding-right:8px; }
+  .pf-head span:nth-child(3) { flex:0 0 52px; }
+  [class*="st-key-pfrow_"] { flex-direction:row !important; align-items:center; gap:8px !important; }
+  [class*="st-key-pfrow_"] > div, [class*="st-key-pfrow_"] [data-testid="stElementContainer"] { width:auto !important; margin:0 !important; }
+  [class*="st-key-pfrow_"] [class*="st-key-pf_n_"] { flex:1 1 0 !important; min-width:0; }
+  [class*="st-key-pfrow_"] [class*="st-key-pf_w_"] { flex:0 0 104px !important; }
+  [class*="st-key-pfrow_"] [class*="st-key-pf_del_"] { flex:0 0 52px !important; }
+  [class*="st-key-pf_w_"] input { text-align:right; font-variant-numeric:tabular-nums; }
+  [class*="st-key-pf_w_"] [data-testid="stNumberInputStepUp"], [class*="st-key-pf_w_"] [data-testid="stNumberInputStepDown"],
+  [class*="st-key-pf_w_"] .fake-step { display:none !important; }
+  [class*="st-key-pf_del_"] button { min-height:48px !important; width:100%; }
+  .pf-bar-in { margin:0; }
+  .st-key-pf_rowsbox { gap:8px !important; }
+  .pf-sum { font-size:var(--fs-sub) !important; color:var(--text-2) !important; margin:8px 0 0 !important; }
+  .pf-sum b { font-weight:600; } .pf-sum b.ok { color:var(--text); } .pf-sum b.warn { color:var(--warn); }
+  .st-key-pf_tools { flex-direction:row !important; flex-wrap:wrap; gap:8px !important; align-items:center; }
+  .st-key-pf_tools > div, .st-key-pf_tools [data-testid="stElementContainer"] { width:auto !important; }
+  .st-key-pf_tools .stButton > button { min-height:44px; }
 
   /* 결론 배너 */
   .ds-banner { display:flex; gap:12px; align-items:flex-start; background:var(--surface); border-radius:var(--r-card); padding:16px 24px;
@@ -311,7 +337,7 @@ BASE_CSS = """
 
   /* 세그먼트 (구간 선택): 회색 트랙 + 선택된 칸만 밝게 */
   [data-testid="stButtonGroup"] { max-width:100%; }
-  [data-testid="stButtonGroup"] > div:has(button[kind^="segmented"]) {
+  [data-testid="stButtonGroup"] div:has(> button[kind^="segmented"]) {
       display:inline-flex !important; gap:4px !important; padding:4px; background:var(--surface-2); border-radius:var(--r-ctl);
       flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; max-width:100%; }
   [data-testid="stButtonGroup"] button[kind^="segmented"] {
@@ -326,17 +352,17 @@ BASE_CSS = """
       overflow:visible !important; text-overflow:clip !important; max-width:none !important; }
   /* 분석 메뉴(5개): 핸드폰에서는 3칸 × 2줄 격자로 전부 보이게 */
   @media (max-width: 640px) {
-    .st-key-research_nav [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-template-columns:repeat(3, 1fr);
+    .st-key-research_nav [data-testid="stButtonGroup"] div:has(> button) { display:grid !important; grid-template-columns:repeat(3, 1fr);
         width:100%; overflow:visible; }
     .st-key-research_nav [data-testid="stButtonGroup"] button { padding:0 4px !important; min-width:0 !important; }
   }
   @media (min-width: 641px) {
-    .st-key-research_nav [data-testid="stButtonGroup"] > div:has(button) { display:flex !important; width:100%; }
+    .st-key-research_nav [data-testid="stButtonGroup"] div:has(> button) { display:flex !important; width:100%; }
     .st-key-research_nav [data-testid="stButtonGroup"] button { flex:1 1 auto !important; }
   }
   /* 2~4개짜리 선택 칸: 핸드폰에서는 같은 너비로 꽉 채워 글자가 다 보이게 */
   @media (max-width: 640px) {
-    .st-key-lab_how [data-testid="stButtonGroup"] > div:has(button), .st-key-lab_mode [data-testid="stButtonGroup"] > div:has(button), .st-key-home_mv [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_view [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_side [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_width [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_chart [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_mc_block [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_hedge_floor [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-auto-flow:column; grid-auto-columns:1fr; width:100%; overflow:visible; }
+    .st-key-lab_how [data-testid="stButtonGroup"] div:has(> button), .st-key-lab_mode [data-testid="stButtonGroup"] div:has(> button), .st-key-home_mv [data-testid="stButtonGroup"] div:has(> button), .st-key-oc_view [data-testid="stButtonGroup"] div:has(> button), .st-key-oc_side [data-testid="stButtonGroup"] div:has(> button), .st-key-oc_width [data-testid="stButtonGroup"] div:has(> button), .st-key-pf_chart [data-testid="stButtonGroup"] div:has(> button), .st-key-pf_mc_block [data-testid="stButtonGroup"] div:has(> button), .st-key-pf_hedge_floor [data-testid="stButtonGroup"] div:has(> button) { display:grid !important; grid-auto-flow:column; grid-auto-columns:1fr; width:100%; overflow:visible; }
     .st-key-lab_how [data-testid="stButtonGroup"] button, .st-key-lab_mode [data-testid="stButtonGroup"] button, .st-key-home_mv [data-testid="stButtonGroup"] button, .st-key-oc_view [data-testid="stButtonGroup"] button, .st-key-oc_side [data-testid="stButtonGroup"] button, .st-key-oc_width [data-testid="stButtonGroup"] button, .st-key-pf_chart [data-testid="stButtonGroup"] button, .st-key-pf_mc_block [data-testid="stButtonGroup"] button, .st-key-pf_hedge_floor [data-testid="stButtonGroup"] button { padding:0 4px !important; min-width:0 !important; }
   }
   .ds-newwin { font-size:var(--fs-caption) !important; color:var(--text-2) !important; margin:-8px 0 0 !important; }
@@ -349,7 +375,7 @@ BASE_CSS = """
   [data-testid="stButtonGroup"] button[kind^="pills"] { flex:0 0 auto !important; }
   [data-testid="stButtonGroup"] button[kind^="pills"] p { font-size:var(--fs-sub) !important; font-weight:500 !important; color:inherit !important; white-space:nowrap; }
   /* 밑줄 탭: 화면 안의 '보기 전환' (종목 상세 시세·정보·뉴스·분석 / 내 자산 분석 보기) */
-  .st-key-mk_sub [data-testid="stButtonGroup"] > div:has(button) {
+  .st-key-mk_sub [data-testid="stButtonGroup"] div:has(> button) {
       background:transparent !important; padding:0 !important; border-radius:0 !important; gap:24px !important;
       box-shadow:inset 0 -1px 0 var(--line); display:flex !important; width:100%; }
   .st-key-mk_sub [data-testid="stButtonGroup"] button {
@@ -360,8 +386,8 @@ BASE_CSS = """
       background:transparent !important; box-shadow:inset 0 -2px 0 var(--text) !important; }
   [data-testid="stButtonGroup"] button[kind="pillsActive"] { background:var(--text) !important; color:var(--bg) !important; }
   @media (max-width: 640px) {
-      [data-testid="stButtonGroup"] > div { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }
-      [data-testid="stButtonGroup"] > div::-webkit-scrollbar { display:none; }
+      [data-testid="stButtonGroup"] div:has(> button) { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; }
+      [data-testid="stButtonGroup"] div:has(> button)::-webkit-scrollbar { display:none; }
   }
   /* 탭 (st.tabs) */
   [data-testid="stTabs"] [role="tablist"] { gap:24px; border-bottom:1px solid var(--line); }

@@ -79,10 +79,10 @@ CSS = """
   .st-key-stockact > div { width:auto !important; }
   .st-key-stockact .stButton > button, .st-key-stockact [data-testid="stPopoverButton"] {
       min-height:40px; border-radius:var(--r-pill) !important; padding:0 16px !important; }
-  .st-key-oc_strat [data-testid="stButtonGroup"] > div { flex-wrap:wrap !important; }
+  .st-key-oc_strat [data-testid="stButtonGroup"] div:has(> button) { flex-wrap:wrap !important; }
   /* 봉 종류 8개: 핸드폰에서는 4칸 × 2줄로 전부 보이게 (옆으로 밀지 않아도) */
   @media (max-width: 640px) {
-    .st-key-mk_iv [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-template-columns:repeat(4, 1fr);
+    .st-key-mk_iv [data-testid="stButtonGroup"] div:has(> button) { display:grid !important; grid-template-columns:repeat(4, 1fr);
         width:100%; overflow:visible; }
     .st-key-mk_iv [data-testid="stButtonGroup"] button { padding:0 4px !important; }
   }

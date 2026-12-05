@@ -51,47 +51,125 @@ def _won(v):
     return f"{v:,.0f}"
 
 
-def _inputs() -> tuple[list[Holding], date, date, float, bool, bool]:
-    """구성 입력 칸. 돌려주는 값: (종목들, 시작일, 종료일, 투자금액, 실행 눌림, 예시 그대로인지)"""
+# ---------------------------------------------------------------------------
+# 구성 입력: 종목 한 줄마다 [종목 이름 | 비중 % | 빼기] (표 위젯 대신 앱처럼)
+# ---------------------------------------------------------------------------
+def _base_rows() -> list[dict]:
+    """처음 줄들: '이 비중 적용'으로 바뀐 구성 → 주소(?pf=)에 저장된 구성 → 예시 순서"""
     ss = st.session_state
-    # 다른 화면에 갔다 오면 표 입력칸이 초기화되므로, 마지막으로 고친 표를 새 출발점으로
-    editor_key = f"pf_editor_{ss.get('pf_ver', 0)}"         # '이 비중 적용' 때마다 새 입력칸 (이전 편집 기록이 섞이지 않게)
-    if editor_key not in ss and "pf_last" in ss:
-        ss["pf_base"] = ss["pf_last"]
-    # 처음 열 때: 주소창(?pf=...)에 저장된 구성이 있으면 그걸로
     if "pf_base" not in ss:
         saved = holdings_from_text(st.query_params.get("pf"))
         if saved is not None:
             ss["pf_base"] = saved
     base = ss.get("pf_base", EXAMPLE)
+    return [{"name": "" if pd.isna(r["종목"]) else str(r["종목"]), "w": float(r["비중(%)"]) if pd.notna(r["비중(%)"]) else 0.0}
+            for _, r in base.iterrows()]
 
-    edited = st.data_editor(
-        base, key=editor_key, num_rows="dynamic", hide_index=True, width="stretch",
-        column_config={
-            "종목": st.column_config.TextColumn("종목", help="삼성전자 · 005930 · AAPL · 비트코인 처럼 입력", required=True),
-            "비중(%)": st.column_config.NumberColumn("비중 (%)", min_value=0.0, max_value=100.0, step=1.0, format="%.1f",
-                                                    help="합이 100이 아니면 같은 비율로 100%에 맞춰요"),
-        },
-    )
-    ss["pf_last"] = edited
-    is_example = edited.reset_index(drop=True).equals(EXAMPLE)
-    total = pd.to_numeric(edited["비중(%)"], errors="coerce").fillna(0).sum()
-    st.caption(f"비중 합계 {total:g}%" + ("" if abs(total - 100) < 0.01 else " · 분석할 때 100%로 맞춰요")
-               + (" · 지금은 예시 구성이에요" if is_example else "") + " · 줄을 눌러 고치고, 맨 아래 줄에서 추가해요")
 
-    c1, c2, c3 = st.columns(3)
+def _rows() -> list[dict]:
+    """지금 줄 목록 [{id, name, w}] — 다른 화면에 갔다 와도 그대로 (id 는 줄을 빼도 다른 줄 입력칸이 섞이지 않게)"""
+    ss = st.session_state
+    if "pf_rows" not in ss or ss.get("_pf_rows_ver") != ss.get("pf_ver", 0):
+        ss["pf_rows"] = []
+        for r in _base_rows():
+            ss["pf_next_id"] = ss.get("pf_next_id", 0) + 1
+            ss["pf_rows"].append({"id": ss["pf_next_id"], **r})
+        ss["_pf_rows_ver"] = ss.get("pf_ver", 0)
+    return ss["pf_rows"]
+
+
+def _sync_rows():
+    """입력칸 값 → 줄 목록 (콜백보다 먼저 불러서 최신 값 기준으로 더하기 · 빼기)"""
+    ss = st.session_state
+    for r in ss.get("pf_rows", []):
+        if f"pf_n_{r['id']}" in ss:
+            r["name"] = ss[f"pf_n_{r['id']}"]
+        if f"pf_w_{r['id']}" in ss:
+            r["w"] = float(ss[f"pf_w_{r['id']}"] or 0)
+
+
+def _add_row():
+    ss = st.session_state
+    _sync_rows()
+    left = max(0.0, 100.0 - sum(r["w"] for r in ss["pf_rows"]))
+    ss["pf_next_id"] = ss.get("pf_next_id", 0) + 1
+    ss["pf_rows"].append({"id": ss["pf_next_id"], "name": "", "w": round(left, 1)})
+
+
+def _remove_row(row_id: int):
+    ss = st.session_state
+    _sync_rows()
+    ss["pf_rows"] = [r for r in ss["pf_rows"] if r["id"] != row_id]
+
+
+def _split_equal():
+    ss = st.session_state
+    _sync_rows()
+    rows = [r for r in ss["pf_rows"] if r["name"].strip()]
+    if not rows:
+        return
+    each = round(100.0 / len(rows), 1)
+    for r in ss["pf_rows"]:
+        r["w"] = each if r["name"].strip() else 0.0
+        ss[f"pf_w_{r['id']}"] = r["w"]
+
+
+def _reset_example():
+    ss = st.session_state
+    ss["pf_base"] = EXAMPLE.copy()
+    ss["pf_ver"] = ss.get("pf_ver", 0) + 1
+
+
+def _inputs() -> tuple[list[Holding], date, date, float, bool, bool]:
+    """구성 입력 칸. 돌려주는 값: (종목들, 시작일, 종료일, 투자금액, 실행 눌림, 예시 그대로인지)"""
+    ss = st.session_state
+    rows = _rows()
+    st.markdown("<div class='pf-head'><span>종목</span><span>비중 %</span><span></span></div>", unsafe_allow_html=True)
+    with st.container(key="pf_rowsbox"):
+        for r in rows:
+            nk, wk = f"pf_n_{r['id']}", f"pf_w_{r['id']}"
+            if nk not in ss:
+                ss[nk] = r["name"]
+            if wk not in ss:
+                ss[wk] = float(r["w"])
+            with st.container(key=f"pfrow_{r['id']}"):
+                r["name"] = st.text_input("종목", key=nk, placeholder="삼성전자 · AAPL · 비트코인", label_visibility="collapsed")
+                r["w"] = float(st.number_input("비중 (%)", key=wk, min_value=0.0, max_value=100.0, step=5.0, format="%.1f",
+                                               label_visibility="collapsed") or 0)
+                st.button("빼기", key=f"pf_del_{r['id']}", on_click=_remove_row, args=(r["id"],), type="tertiary",
+                          help="이 종목 빼기")
+    edited = pd.DataFrame({"종목": [r["name"] for r in rows], "비중(%)": [r["w"] for r in rows]})
+    filled = edited[edited["종목"].str.strip() != ""]
+    total = float(filled["비중(%)"].sum())
+    is_example = filled.reset_index(drop=True).equals(EXAMPLE)
+
+    # 입력하는 동안 비중을 한 줄 막대로 미리 보기
+    if total > 0:
+        series = T.SERIES
+        bar = "".join(f"<i style='flex:{w:.4f};background:{series[i % len(series)]}'></i>"
+                      for i, w in enumerate(filled["비중(%)"]) if w > 0)
+        ok = abs(total - 100) < 0.05
+        note = "딱 맞아요" if ok else "분석할 때 같은 비율로 100%에 맞춰요"
+        st.markdown(f"<div class='pf-bar pf-bar-in'>{bar}</div><p class='pf-sum'><b class='{'ok' if ok else 'warn'}'>합계 {total:g}%</b>"
+                    f" · {note}{' · 지금은 예시 구성이에요' if is_example else ''}</p>", unsafe_allow_html=True)
+    with st.container(key="pf_tools"):
+        st.button("종목 추가하기", key="pf_add", on_click=_add_row)
+        st.button("똑같이 나누기", key="pf_equal", on_click=_split_equal, type="tertiary")
+        st.button("예시로 되돌리기", key="pf_reset", on_click=_reset_example, type="tertiary")
+
     ss.setdefault("pf_start", date.today() - timedelta(days=365 * 3))
     ss.setdefault("pf_end", date.today())
     ss.setdefault("pf_amount", 10_000_000)
+    c1, c2 = st.columns(2)
     start = c1.date_input("측정 시작", key="pf_start", min_value=date(2000, 1, 1), max_value=date.today())
     end = c2.date_input("측정 종료", key="pf_end", min_value=date(2000, 1, 1), max_value=date.today())
-    amount = c3.number_input("투자 금액 (원)", key="pf_amount", min_value=100_000, step=1_000_000, format="%d",
+    amount = st.number_input("투자 금액 (원)", key="pf_amount", min_value=100_000, step=1_000_000, format="%d",
                              help="위험을 원 단위 금액으로도 보여주는 데 써요")
     clicked = st.button("위험 분석하기", key="pf_run", type="primary", width="stretch")
     clicked = clicked or ss.pop("pf_autorun", False)          # '이 비중 적용' 버튼으로 온 경우 바로 다시 분석
     if clicked:
-        st.query_params["pf"] = holdings_to_text(edited)      # 구성을 주소에 저장 → 즐겨찾기하면 다음에도 그대로
-    holdings = [Holding("" if pd.isna(r["종목"]) else str(r["종목"]), r["비중(%)"]) for _, r in edited.iterrows()]
+        st.query_params["pf"] = holdings_to_text(filled)      # 구성을 주소에 저장 → 즐겨찾기하면 다음에도 그대로
+    holdings = [Holding(str(r["종목"]), r["비중(%)"]) for _, r in filled.iterrows()]
     return holdings, start, end, float(amount), clicked, is_example
 
 
@@ -220,7 +298,6 @@ def _apply_weights(weights: pd.Series):
     """추천 비중을 구성 표에 넣고 바로 다시 분석 (콜백이라 화면 그리기 전에 실행)"""
     ss = st.session_state
     ss["pf_base"] = pd.DataFrame({"종목": list(weights.index), "비중(%)": [round(float(w) * 100, 1) for w in weights]})
-    ss.pop("pf_last", None)
     ss["pf_ver"] = ss.get("pf_ver", 0) + 1
     ss["pf_autorun"] = True
     ss["pf_view"] = "요약"

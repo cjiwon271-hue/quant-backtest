@@ -20,6 +20,7 @@ from services.error_log import log_error
 from services.runner import BacktestSettings, RunnerError
 from services.validation import GRIDS, OPTIMIZE_METRICS, ValidationOutput, run_validation
 from strategies import STRATEGIES
+from ui import linecharts
 from ui import charts
 
 RISK_STYLE = {      # 위험 등급별 색 아이콘
@@ -134,7 +135,7 @@ def render_result(v: ValidationOutput):
     _render_sensitivity(v)
 
     st.markdown("#### 학습 구간 → 검증 구간 성과")
-    st.plotly_chart(charts.split_equity_chart(v.curves, v.split_date), width="stretch")
+    linecharts.split_equity(v.curves, v.split_date, key="val_split")
 
     st.markdown("#### 구간별 성과 비교")
     _render_summary(v)

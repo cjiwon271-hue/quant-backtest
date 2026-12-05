@@ -320,6 +320,28 @@ BASE_CSS = """
       transition:background-color var(--motion) var(--ease), color var(--motion) var(--ease); }
   [data-testid="stButtonGroup"] button[kind^="segmented"] p { font-size:var(--fs-sub) !important; font-weight:600 !important; color:inherit !important; white-space:nowrap; }
   [data-testid="stButtonGroup"] button[kind="segmented_controlActive"] { background:var(--seg-on) !important; color:var(--text) !important; }
+  /* 글자가 '…' 로 잘리지 않게: 버튼이 글자 길이만큼 넓어지고, 글자는 줄이지 않음 */
+  [data-testid="stButtonGroup"] button { max-width:none !important; min-width:fit-content !important; }
+  [data-testid="stButtonGroup"] button p, [data-testid="stButtonGroup"] button div {
+      overflow:visible !important; text-overflow:clip !important; max-width:none !important; }
+  /* 분석 메뉴(5개): 핸드폰에서는 3칸 × 2줄 격자로 전부 보이게 */
+  @media (max-width: 640px) {
+    .st-key-research_nav [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-template-columns:repeat(3, 1fr);
+        width:100%; overflow:visible; }
+    .st-key-research_nav [data-testid="stButtonGroup"] button { padding:0 4px !important; min-width:0 !important; }
+  }
+  @media (min-width: 641px) {
+    .st-key-research_nav [data-testid="stButtonGroup"] > div:has(button) { display:flex !important; width:100%; }
+    .st-key-research_nav [data-testid="stButtonGroup"] button { flex:1 1 auto !important; }
+  }
+  /* 2~4개짜리 선택 칸: 핸드폰에서는 같은 너비로 꽉 채워 글자가 다 보이게 */
+  @media (max-width: 640px) {
+    .st-key-lab_how [data-testid="stButtonGroup"] > div:has(button), .st-key-lab_mode [data-testid="stButtonGroup"] > div:has(button), .st-key-home_mv [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_view [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_side [data-testid="stButtonGroup"] > div:has(button), .st-key-oc_width [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_chart [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_mc_block [data-testid="stButtonGroup"] > div:has(button), .st-key-pf_hedge_floor [data-testid="stButtonGroup"] > div:has(button) { display:grid !important; grid-auto-flow:column; grid-auto-columns:1fr; width:100%; overflow:visible; }
+    .st-key-lab_how [data-testid="stButtonGroup"] button, .st-key-lab_mode [data-testid="stButtonGroup"] button, .st-key-home_mv [data-testid="stButtonGroup"] button, .st-key-oc_view [data-testid="stButtonGroup"] button, .st-key-oc_side [data-testid="stButtonGroup"] button, .st-key-oc_width [data-testid="stButtonGroup"] button, .st-key-pf_chart [data-testid="stButtonGroup"] button, .st-key-pf_mc_block [data-testid="stButtonGroup"] button, .st-key-pf_hedge_floor [data-testid="stButtonGroup"] button { padding:0 4px !important; min-width:0 !important; }
+  }
+  .ds-newwin { font-size:var(--fs-caption) !important; color:var(--text-2) !important; margin:-8px 0 0 !important; }
+  .ds-newwin a { color:var(--text-2) !important; text-decoration:underline !important; text-underline-offset:3px; }
+  .ds-newwin a:hover { color:var(--text) !important; }
   /* 칩 (알약) */
   [data-testid="stButtonGroup"] button[kind^="pills"] {
       border:none !important; border-radius:var(--r-pill) !important; background:var(--surface-2) !important; color:var(--text) !important;

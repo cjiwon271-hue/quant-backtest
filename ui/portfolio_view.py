@@ -30,7 +30,7 @@ from services.portfolio_lab import (
 from services import options as opt
 from services.risk import monte_carlo
 from services.runner import RunnerError
-from ui import charts
+from ui import charts, linecharts
 from ui import theme as T
 from ui.components import (
     avatar, list_rows, badge, banner, change_badge, data_table, empty_state, error_state, hero, kpi_grid, page_header, section_title, skeleton,
@@ -167,18 +167,18 @@ def _charts(out: PortfolioOutput):
     st.session_state.setdefault("pf_chart", CHARTS[0])
     which = st.segmented_control("차트", CHARTS, key="pf_chart", label_visibility="collapsed") or CHARTS[0]
     if which == "낙폭":
-        fig = charts.portfolio_drawdown_chart(out.drawdown)
+        linecharts.portfolio_drawdown(out.drawdown)
         note = "고점에서 얼마나 내려와 있었는지예요. 가장 깊은 곳이 최대 낙폭이에요."
     elif which == "수익률 분포":
-        fig = charts.return_histogram(out.returns, s["VaR95"], s["ES95"], s["VaR99"])
+        st.plotly_chart(charts.return_histogram(out.returns, s["VaR95"], s["ES95"], s["VaR99"]), width="stretch",
+                        config={"displayModeBar": False})
         note = "하루 수익률을 모아 본 그림이에요. 진한 막대가 VaR 보다 나빴던 날이에요."
     elif which == "VaR 비교":
-        fig = charts.var_comparison_chart(out.var_table)
+        st.plotly_chart(charts.var_comparison_chart(out.var_table), width="stretch", config={"displayModeBar": False})
         note = "신뢰수준(95 · 99%)과 계산 방식(과거 · 정규분포 · ES)에 따라 위험이 얼마나 달라지는지예요."
     else:
-        fig = charts.portfolio_value_chart(out.value, out.initial_value)
-        note = "시작 금액이 어떻게 바뀌었는지예요. 점선이 시작 금액이에요."
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        linecharts.portfolio_value(out.value, out.initial_value)
+        note = "시작 금액이 어떻게 바뀌었는지예요. 점선이 시작 금액이에요. 버튼이나 두 손가락으로 확대해요."
     st.caption(note)
 
 

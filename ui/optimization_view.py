@@ -23,6 +23,7 @@ from services.optimization import (
 )
 from services.runner import BacktestSettings, RunnerError
 from services.validation import GRIDS, OPTIMIZE_METRICS
+from ui import linecharts
 from ui import charts
 from ui.validation_view import render_validation_tab
 
@@ -126,7 +127,7 @@ def _render_walk_forward(settings: BacktestSettings | None):
     box(w.message)
 
     st.markdown("#### 실전 구간 누적수익률")
-    st.plotly_chart(charts.equity_chart(w.curves, names[0], names[3]), width="stretch")
+    linecharts.equity(w.curves, names[0], names[3], key="wf_equity", title="실전 구간 누적수익률")
 
     st.markdown("#### 회차마다 고른 파라미터")
     st.plotly_chart(charts.param_path_chart(w.param_path, w.x_label, w.y_label), width="stretch")

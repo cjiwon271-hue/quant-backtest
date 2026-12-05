@@ -460,7 +460,122 @@ if (typeof window !== "undefined") (function () {
   }
 
   // --- Streamlit 이 새 데이터를 보낼 때마다 ---
+
+  // =====================================================================
+  // 선 그래프 모드 (누적수익률 비교 · 평가금액 · 낙폭 등): 주식 차트처럼 확대 · 이동
+  //   파이썬 ui/tvchart.py 의 tv_lines() 가 {mode: "lines", lines: [...]} 로 보냄
+  // =====================================================================
+  const LS = { chart: null, series: [], key: null, d: null };
+  function dateStr(t) {
+    const d = new Date(t * 1000), p = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+  }
+  function fmtLine(v) {
+    if (v === null || v === undefined || isNaN(v)) return "-";
+    const f = LS.d ? LS.d.fmt : "num";
+    if (f === "pct") return (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+    if (f === "pct_plain") return v.toFixed(1) + "%";
+    if (f === "won") return Math.round(v).toLocaleString("ko-KR") + "원";
+    return v.toFixed(2);
+  }
+  function lineLegend(time) {
+    const d = LS.d;
+    const parts = d.lines.map((ln, i) => {
+      const pts = ln.points;
+      let v = null;
+      if (time === null) v = pts.length ? pts[pts.length - 1][1] : null;
+      else v = valueAt(pts, time);
+      return `<span style="white-space:nowrap;margin-right:12px"><span style="color:${ln.color}">● </span><span class="k">${ln.name}</span> <span style="color:var(--text)">${fmtLine(v)}</span></span>`;
+    });
+    const when = time === null ? "마지막 날" : dateStr(time);
+    $("legend").innerHTML = `<div class="row1">${d.title || ""} <span class="k">· ${when}</span></div><div class="ind">${parts.join(" ")}</div>`;
+  }
+  function valueAt(pts, t) {            // 그 시각 이하의 마지막 값 (이분 탐색)
+    let lo = 0, hi = pts.length - 1, ans = null;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) { ans = pts[m][1]; lo = m + 1; } else hi = m - 1; }
+    return ans;
+  }
+  function lineZoom(f) {
+    if (!LS.chart) return;
+    const ts = LS.chart.timeScale(), r = ts.getVisibleLogicalRange();
+    if (!r) return;
+    const n = Math.max(...LS.d.lines.map((l) => l.points.length));
+    const width = Math.max(10, Math.min((r.to - r.from) * f, n + 5));
+    const mid = (r.from + r.to) / 2;
+    ts.setVisibleLogicalRange({ from: mid - width / 2, to: mid + width / 2 });
+  }
+  function lineRange(days) {
+    if (!LS.chart) return;
+    const pts = LS.d.lines[0].points;
+    if (!pts.length) return;
+    const last = pts[pts.length - 1][0];
+    if (!days) { LS.chart.timeScale().fitContent(); return; }
+    LS.chart.timeScale().setVisibleRange({ from: Math.max(pts[0][0], last - days * 86400), to: last });
+  }
+  function drawLineToolbar() {
+    const tb = $("toolbar"); tb.innerHTML = "";
+    const periods = [["1개월", 31], ["3개월", 92], ["6개월", 183], ["1년", 365], ["3년", 1096], ["전체", 0]];
+    tb.appendChild(row("기간", [group(periods.map(([label, days]) => button(label, false, `최근 ${label}`, () => lineRange(days))))]));
+    tb.appendChild(row("확대", [group([
+      button("축소 −", false, "더 넓게", () => lineZoom(1.6)),
+      button("확대 +", false, "더 가까이", () => lineZoom(0.6)),
+    ])]));
+  }
+  function renderLines(d) {
+    LS.d = d;
+    useTheme(d.theme);
+    const L = window.LightweightCharts;
+    $("msg").style.display = "none";
+    if (d.key === LS.key && LS.chart) { setHeight(); return; }
+    LS.key = d.key;
+    if (LS.chart) { try { LS.chart.remove(); } catch (e) { /* 없음 */ } LS.chart = null; }
+    $("chart").innerHTML = "";
+    const h = d.height || (window.innerWidth < 500 ? 300 : 380);
+    $("chart").style.height = h + "px";
+    LS.chart = L.createChart($("chart"), {
+      height: h, width: $("chart").clientWidth || window.innerWidth,
+      layout: { background: { type: "solid", color: TH.bg }, textColor: TH.text, fontSize: 12,
+                fontFamily: TH.font || "'Pretendard Variable', Pretendard, sans-serif", attributionLogo: true },
+      grid: { vertLines: { visible: false }, horzLines: { color: TH.grid } },
+      crosshair: { mode: L.CrosshairMode ? L.CrosshairMode.Normal : 0,
+                   vertLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line },
+                   horzLine: { color: rgba(TH.text, 0.5), labelBackgroundColor: TH.line } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.18, bottom: 0.08 } },
+      timeScale: { borderVisible: false, rightOffset: 2, timeVisible: false },
+      handleScroll: { vertTouchDrag: false },                    // 폰에서 위아래로 쓸면 페이지가 스크롤되게
+      localization: { locale: "ko-KR", priceFormatter: fmtLine, timeFormatter: dateStr },
+    });
+    LS.series = d.lines.map((ln, i) => {
+      const opt = { color: ln.color, lineWidth: ln.width || 2, lineStyle: ln.dash ? 2 : 0, priceLineVisible: false,
+                    lastValueVisible: i === 0, crosshairMarkerVisible: true };
+      const s = ln.area
+        ? LS.chart.addSeries(L.AreaSeries, Object.assign({ lineColor: ln.color, topColor: rgba(ln.color, 0.2), bottomColor: rgba(ln.color, 0.0) }, opt))
+        : LS.chart.addSeries(L.LineSeries, opt);
+      s.setData(ln.points.map((p) => ({ time: p[0], value: p[1] })));
+      return s;
+    });
+    if (d.base !== null && d.base !== undefined && LS.series[0]) {
+      LS.series[0].createPriceLine({ price: d.base, color: rgba(TH.text, 0.6), lineWidth: 1, lineStyle: 2,
+                                     axisLabelVisible: false, title: d.baseLabel || "" });
+    }
+    if (d.marker && LS.series[0] && L.createSeriesMarkers) {
+      try { L.createSeriesMarkers(LS.series[0], [{ time: d.marker.time, position: "aboveBar", color: TH.text, shape: "arrowDown", text: d.marker.text }]); }
+      catch (e) { /* 표시 실패해도 차트는 그대로 */ }
+    }
+    LS.chart.subscribeCrosshairMove((p) => lineLegend(p && p.time !== undefined ? p.time : null));
+    LS.chart.timeScale().fitContent();
+    drawLineToolbar();
+    lineLegend(null);
+    window.addEventListener("resize", () => { if (LS.chart) LS.chart.applyOptions({ width: $("chart").clientWidth }); });
+    setHeight();
+  }
+
   function onRender(args) {
+    if ((args.data || {}).mode === "lines") return renderLines(args.data);
+    return onRenderCandles(args);
+  }
+
+  function onRenderCandles(args) {
     const d = args.data || {};
     S.meta = d;
     useTheme(d.theme);

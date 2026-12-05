@@ -18,6 +18,7 @@ import config
 from services.error_log import log_error
 from services.risk import CorrelationOutput, RiskOutput, VolTargetConfig, run_portfolio_correlation, run_risk
 from services.runner import BacktestSettings, RunnerError
+from ui import linecharts
 from ui import charts
 
 MODES = ["① 위험 지표 · 몬테카를로", "② 한·미 포트폴리오 상관관계"]
@@ -148,12 +149,11 @@ def _render_risk(settings: BacktestSettings | None):
     # --- 롤링 ---
     st.markdown(f"#### 롤링 지표 (최근 {r.window}거래일씩)")
     left, right = st.columns(2)
-    left.plotly_chart(charts.rolling_chart(r.rolling, "샤프지수", "롤링 샤프지수", hline=1.0, hline_text="1.0 (양호 기준)"),
-                      width="stretch")
-    right.plotly_chart(charts.rolling_chart(r.rolling, "변동성", "롤링 변동성 (%)", percent=True,
-                                            hline=r.vol_config.target if r.vol_config.enabled else None,
-                                            hline_text="목표 변동성"),
-                       width="stretch")
+    with left:
+        linecharts.rolling(r.rolling, "샤프지수", "롤링 샤프지수", key="risk_roll_sharpe", hline=1.0, hline_text="1.0 양호 기준")
+    with right:
+        linecharts.rolling(r.rolling, "변동성", "롤링 변동성", key="risk_roll_vol", percent=True,
+                           hline=r.vol_config.target if r.vol_config.enabled else None, hline_text="목표 변동성")
 
     # --- 몬테카를로 ---
     mc = r.mc

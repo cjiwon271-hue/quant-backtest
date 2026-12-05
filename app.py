@@ -130,6 +130,16 @@ OLD_NAV = {"종목": "발견", "포트폴리오": "내 자산", "투자 연구":
 RESEARCH = ["백테스트", "전략 실험실", "최적화", "리스크", "앱 점검"]
 if st.session_state.get("nav") in OLD_NAV:
     st.session_state["nav"] = OLD_NAV[st.session_state["nav"]]
+# 주소로 화면 열기: ?p=analysis&s=lab → 분석 > 전략 실험실 (새 창 · 새 탭에서 다른 기능을 따로 열 수 있게)
+PAGE_SLUG = {"home": "홈", "watch": "관심", "discover": "발견", "analysis": "분석", "assets": "내 자산"}
+SUB_SLUG = {"backtest": "백테스트", "lab": "전략 실험실", "optimize": "최적화", "risk": "리스크", "check": "앱 점검"}
+if "_url_read" not in st.session_state:                   # 새 창(새 접속)에서 처음 한 번만 주소를 읽음
+    st.session_state["_url_read"] = True
+    if st.query_params.get("p") in PAGE_SLUG:
+        st.session_state["nav"] = PAGE_SLUG[st.query_params["p"]]
+    if st.query_params.get("s") in SUB_SLUG:
+        st.session_state["research_page"] = SUB_SLUG[st.query_params["s"]]
+
 # 지금 화면을 한 번 더 눌러 '선택 안 함'이 되면 보던 화면 그대로
 if st.session_state.get("nav") not in NAV:
     st.session_state["nav"] = st.session_state.get("_last_nav", NAV[0])
@@ -147,6 +157,11 @@ with st.container(key="navbar"):
     st.markdown(rail_brand(), unsafe_allow_html=True)               # 컴퓨터 왼쪽 메뉴의 로고 (폰에서는 숨김)
     page = st.segmented_control("메뉴", NAV, key="nav", label_visibility="collapsed") or NAV[0]
     st.session_state["_last_nav"] = page
+_page_slug = {v: k for k, v in PAGE_SLUG.items()}[page]
+if st.query_params.get("p") != _page_slug:                 # 지금 화면을 주소에 적어 둠 (즐겨찾기 · 새로고침해도 그 화면)
+    st.query_params["p"] = _page_slug
+if page != "분석" and "s" in st.query_params:
+    del st.query_params["s"]
     st.markdown(rail_foot(), unsafe_allow_html=True)
 
 
@@ -195,8 +210,16 @@ def render_backtest(settings, run_clicked):
 
 def render_research():
     """투자 연구: 시험 조건(접는 상자) + 백테스트 · 전략 실험실 · 최적화 · 리스크"""
-    sub = st.segmented_control("연구 메뉴", RESEARCH, key="research_page", label_visibility="collapsed") or RESEARCH[0]
+    with st.container(key="research_nav"):
+        sub = st.segmented_control("연구 메뉴", RESEARCH, key="research_page", label_visibility="collapsed") or RESEARCH[0]
     st.session_state["_last_research"] = sub
+    sub_slug = {v: k for k, v in SUB_SLUG.items()}[sub]
+    if st.query_params.get("s") != sub_slug:
+        st.query_params["s"] = sub_slug
+    # 다른 기능을 새 창(탭)에서 따로 열기 — 창마다 따로 계산돼서 백테스트와 실험실을 나란히 볼 수 있어요
+    links = " · ".join(f"<a href='{config.APP_URL}/?p=analysis&s={slug}' target='_blank' rel='noopener'>{name}</a>"
+                       for slug, name in SUB_SLUG.items() if name != sub)
+    st.markdown(f"<p class='ds-newwin'>새 창에서 열기: {links}</p>", unsafe_allow_html=True)
     tab_intro({"백테스트": "backtest", "전략 실험실": "lab", "최적화": "optimization", "리스크": "risk",
                "앱 점검": "selfcheck"}[sub])
     if sub == "앱 점검":                                   # 앱 점검은 시험 조건이 필요 없음

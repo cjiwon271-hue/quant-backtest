@@ -63,3 +63,42 @@ def tv_chart(df: pd.DataFrame, data_key: str, title: str, decimals: int = 2, int
         "visibleBars": visible_bars, "theme": theme.js_theme(),
     }
     return _tvchart(data=data, key=key, default=None)
+
+
+# ---------------------------------------------------------------------------
+# 선 그래프 (누적수익률 비교 · 평가금액 · 낙폭 · 롤링 지표): 주식 차트와 같은 엔진이라 확대 · 이동이 같아요
+# ---------------------------------------------------------------------------
+def series_points(values: pd.Series) -> list[list]:
+    """날짜 → 값 시리즈를 [[시간(초), 값], ...] 로 (빈 값 · 같은 날짜 중복은 뺌)"""
+    s = pd.Series(values).dropna()
+    if s.empty:
+        return []
+    index = pd.DatetimeIndex(s.index)
+    if index.tz is not None:
+        index = index.tz_localize(None)
+    s.index = index
+    s = s[~s.index.duplicated(keep="last")].sort_index()
+    return [[int(t), float(v)] for t, v in zip(s.index.as_unit("s").asi8.tolist(), s.values)]
+
+
+def tv_lines(lines: list[dict], data_key: str, title: str, fmt: str = "pct", base: float | None = None,
+             base_label: str = "", marker: dict | None = None, height: int | None = None, key: str = "tvlines"):
+    """
+    여러 선을 한 차트에 (확대 + · 축소 − · 기간 버튼 · 손가락 확대 · 십자선)
+      lines  : [{"name", "values"(날짜 → 값 시리즈), "color", "width", "dash", "area"}]
+      fmt    : "pct"(+12.34%) · "pct_plain"(12.3%) · "won"(1,234원) · "num"
+      base   : 기준 점선 (예: 0%, 시작 금액)
+      marker : {"date": 날짜, "text": "학습 ▶ 검증"} — 그 날짜 위에 표시
+    """
+    payload = []
+    for ln in lines:
+        payload.append({"name": ln["name"], "color": ln.get("color") or theme.ACCENT, "width": ln.get("width", 2),
+                        "dash": bool(ln.get("dash")), "area": bool(ln.get("area")), "points": series_points(ln["values"])})
+    mk = None
+    if marker is not None:
+        ts = pd.Timestamp(marker["date"])
+        ts = ts.tz_localize(None) if ts.tzinfo else ts
+        mk = {"time": int(ts.value // 10**9), "text": marker.get("text", "")}
+    data = {"mode": "lines", "key": data_key, "title": title, "fmt": fmt, "base": base, "baseLabel": base_label,
+            "lines": payload, "marker": mk, "height": height, "theme": theme.js_theme()}
+    return _tvchart(data=data, key=key, default=None)

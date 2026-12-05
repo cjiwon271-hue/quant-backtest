@@ -19,6 +19,7 @@ import config
 from backtest import format_metric
 from services.runner import RunOutput
 from strategies import STRATEGIES
+from ui import linecharts
 from ui import charts
 
 
@@ -115,7 +116,7 @@ def render_result(out: RunOutput):
     render_metric_cards(out)
 
     st.markdown("#### 누적수익률 비교")
-    st.plotly_chart(charts.equity_chart(out.curves, out.strategy.name, out.buy_hold.name), width="stretch")
+    linecharts.equity(out.curves, out.strategy.name, out.buy_hold.name, key="bt_equity")
 
     st.markdown("#### 주가와 매수 · 매도 시점")
     s = out.settings
@@ -127,7 +128,7 @@ def render_result(out: RunOutput):
     )
 
     st.markdown("#### 낙폭 (Drawdown)")
-    st.plotly_chart(charts.drawdown_chart([out.strategy, out.buy_hold]), width="stretch")
+    linecharts.drawdown([out.strategy, out.buy_hold], key="bt_drawdown")
 
     st.markdown("#### 성과지표 비교")
     render_metrics_table(out)

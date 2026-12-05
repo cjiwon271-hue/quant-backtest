@@ -33,6 +33,7 @@ from services.lab import (
     rules_to_steps, rules_to_text, run_lab_compare, run_lab_multi, validate_rules, verdict,
 )
 from services.lab_templates import TEMPLATES, build_rules
+from ui import linecharts
 from ui import theme as T
 from ui.guide import section
 from services.runner import BacktestSettings, RunnerError
@@ -324,7 +325,7 @@ def _render_compare(rules: dict, settings: BacktestSettings | None):
         col.metric(f"{name}", format_metric(name, value), delta=delta, border=True)
 
     st.markdown("#### 누적수익률 비교 (내 전략 vs 기존 전략 vs Buy & Hold)")
-    st.plotly_chart(charts.equity_chart(out.curves, mine, bh), width="stretch")
+    linecharts.equity(out.curves, mine, bh, key="lab_equity")
     st.markdown("#### 내 전략의 매수 · 매도 시점")
     symbol = config.CURRENCY_SYMBOLS["KRW" if out.settings.ticker.endswith((".KS", ".KQ")) else "USD"]
     st.plotly_chart(charts.price_chart(out.prices, out.trade_points, out.indicators, symbol, out.rsi_levels),
